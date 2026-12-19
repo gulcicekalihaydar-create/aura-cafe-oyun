@@ -1,219 +1,206 @@
 <!DOCTYPE html>
 <html lang="tr">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Aura Cafe</title>
-  <link rel="stylesheet" href="style.css" />
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Aura Cafe — İnteraktif Kahve Dükkânı Oyunu</title>
+  <meta name="description" content="Aura Cafe, tarayıcıda oynanan mobil uyumlu kahve dükkânı simülasyon oyunudur. Espresso, Americano ve Latte hazırlayın, latte art çizin ve vardiyayı tamamlayın.">
+
+  <!-- favicon.ico 404 hatasını ek ağ isteği olmadan kapatır -->
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%232B2118'/%3E%3Ctext x='50%25' y='54%25' dominant-baseline='middle' text-anchor='middle' font-size='38'%3E%E2%98%95%3C/text%3E%3C/svg%3E">
+
+  <!-- İlk açılan sahnedeki LCP arka plan görselini öncelikli yükle -->
+  <link rel="preload" as="image" href="img/tezgah-musteri.jpg" fetchpriority="high">
+
+  <link rel="stylesheet" href="style.css">
+  <script src="script.js" defer></script>
 </head>
 <body>
-  <div id="game-wrapper">
+  <main id="game-wrapper">
     <div id="game-stage">
 
-      <!-- ÜST BİLGİ ÇUBUĞU (HUD) -->
+      <!-- ÜST HUD -->
       <header id="hud-bar" class="hidden">
         <div class="hud-left">
-          <div class="hud-pill" title="Kalan Vardiya Süresi">
-            <span>⏱</span>
-            <strong id="hud-timer">05:00</strong>
-          </div>
-          <div class="hud-pill" title="Kasa">
-            <span>₺</span>
-            <strong id="hud-cash">0</strong>
-          </div>
-          <div class="hud-pill" title="Servis Edilen">
-            <span>☕</span>
-            <strong id="hud-served">0</strong>
-          </div>
+          <div class="hud-pill" title="Kalan süre">⏱ <strong id="hud-timer">05:00</strong></div>
+          <div class="hud-pill" title="Kasa">₺<strong id="hud-cash">0</strong></div>
+          <div class="hud-pill" title="Servis edilen müşteri">☕ <strong id="hud-served">0</strong></div>
         </div>
-
-        <!-- Büyütülmüş Sipariş Rozeti + Hemen Altında Açılan Tarif Kâğıdı -->
-        <div id="hud-order-group" class="hud-order-group hidden">
-          <button id="hud-order-badge" type="button" class="hud-order" title="Tarifi Göster / Gizle">
-            Sipariş: <strong id="hud-order-text">-</strong>
-            <span class="order-paper-icon">📜</span>
-          </button>
-
-          <div id="recipe-note" class="recipe-note hidden">
-            <button id="btn-close-recipe" type="button" class="recipe-close" title="Kapat">×</button>
-            <div class="recipe-title">TARİF NOTU</div>
-            <p id="recipe-text"></p>
-          </div>
-        </div>
-
         <div class="hud-right">
-          <div id="patience-wrap" title="Müşteri Sabrı">
+          <div id="patience-wrap" role="progressbar" aria-label="Müşteri sabrı" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100">
             <div id="patience-fill"></div>
           </div>
-          <button id="btn-music" type="button" class="hud-btn" title="Müzik Aç/Kapat">🎵</button>
+          <button id="btn-music" type="button" class="hud-btn" aria-label="Müziği aç veya kapat">🎵</button>
         </div>
       </header>
 
-      <!-- 1. SAHNE: MÜŞTERİ TEZGÂHI -->
-      <section id="scene-customer" class="scene active">
-        <img src="img/tezgah-musteri.jpg" alt="Müşteri Tezgâhı" class="scene-bg" draggable="false" />
+      <!-- SİPARİŞ ROZETİ + TARİF KÂĞIDI -->
+      <div id="hud-order-group" class="hud-order-group hidden">
+        <button id="hud-order-badge" type="button" class="hud-order" aria-label="Sipariş tarifini aç veya kapat">
+          <span class="order-paper-icon" aria-hidden="true">📋</span>
+          <span id="hud-order-text">ESPRESSO</span>
+        </button>
+        <div id="recipe-note" class="recipe-note hidden">
+          <button id="btn-close-recipe" type="button" class="recipe-close" aria-label="Tarif notunu kapat">×</button>
+          <div class="recipe-title">TARİF NOTU</div>
+          <p id="recipe-text"></p>
+        </div>
+      </div>
 
-        <!-- Müşteri & Bırakma Alanı -->
+      <!-- SAHNE 1: MÜŞTERİ TEZGÂHI -->
+      <section id="scene-customer" class="scene active" aria-label="Müşteri tezgâhı">
+        <img class="scene-bg" src="img/tezgah-musteri.jpg" alt="" fetchpriority="high" decoding="sync">
+
         <div id="customer-drop-zone" class="customer-drop-zone">
-          <img id="customer-img" src="img/musteri-ogrenci.png" alt="Müşteri" draggable="false" />
-          <span class="drop-label">Buraya Bırak!</span>
+          <span class="drop-label">BURAYA BIRAK</span>
+          <img id="customer-img" src="img/musteri-ogrenci.png" alt="Müşteri" decoding="async">
         </div>
 
-        <!-- Barista (Selenay) -->
-        <img id="barista-img" src="img/barista.png" alt="Selenay" class="barista-sprite" draggable="false" />
+        <img class="barista-sprite" src="img/barista.png" alt="Barista Selenay" decoding="async">
 
-        <!-- Konuşma Balonu -->
         <div id="speech-bubble" class="comic-card hidden">
           <div class="bubble-header">
             <strong id="customer-name">Öğrenci</strong>
             <span id="order-chip" class="order-chip">ESPRESSO</span>
           </div>
-          <p id="customer-dialogue">Merhaba, bir espresso alabilir miyim?</p>
+          <p id="customer-dialogue"></p>
           <div id="order-actions" class="bubble-actions">
-            <button id="btn-accept-order" type="button" class="comic-btn primary">Siparişi Onayla (Bar'a Geç)</button>
-            <button id="btn-hint-order" type="button" class="comic-btn secondary">Tarif</button>
+            <button id="btn-accept-order" type="button" class="comic-btn primary">Siparişi Al</button>
+            <button id="btn-hint-order" type="button" class="comic-btn secondary">Tarif Notu</button>
           </div>
         </div>
 
-        <!-- Bar'dan Gelen Hazır Kahve (Müşteriye Sürüklenir) -->
-        <div id="customer-counter-cup" class="counter-cup hidden" title="Müşteriye sürükle">
-          <img id="customer-cup-img" src="img/espresso.png" alt="Hazır Kahve" draggable="false" />
+        <div id="customer-counter-cup" class="counter-cup hidden" role="button" tabindex="0" aria-label="Hazırlanan kahveyi müşteriye sürükle">
+          <img id="customer-cup-img" src="img/espresso.png" alt="Hazırlanan kahve" loading="lazy" decoding="async">
         </div>
-        <div id="customer-drag-hint" class="drag-hint hidden">
-          ☝ Kahveyi müşteriye sürükle!
-        </div>
+        <div id="customer-drag-hint" class="drag-hint hidden">Kahveyi müşteriye sürükle ↑</div>
       </section>
 
-      <!-- 2. SAHNE: BAR HAZIRLIK TEZGÂHI -->
-      <section id="scene-bar" class="scene">
-        <img src="img/tezgah-bar.jpg" alt="Bar Hazırlık Tezgâhı" class="scene-bg" draggable="false" />
+      <!-- SAHNE 2: BAR HAZIRLIK TEZGÂHI -->
+      <section id="scene-bar" class="scene" aria-label="Bar hazırlık tezgâhı">
+        <img class="scene-bg" src="img/tezgah-bar.jpg" alt="" loading="lazy" decoding="async">
 
-        <!-- Üst Adım Rehberi -->
-        <div id="step-guide" class="step-guide">Adım 1: Sağ üstten fincan seç</div>
+        <div id="step-guide" class="step-guide"></div>
+        <div id="fx-layer" class="fx-layer" aria-hidden="true"></div>
 
-        <!-- Öğütücü -->
-        <button id="grinder-zone" type="button" class="bar-item grinder-zone" title="Öğütücü">
-          <img id="grinder-img" src="img/ogutucu-normal.png" alt="Kahve Öğütücüsü" draggable="false" />
-          <span id="grinder-badge" class="item-badge hidden">TAMİR</span>
+        <!-- Sol Ekipmanlar -->
+        <button id="grinder-zone" type="button" class="bar-item grinder-zone" aria-label="Kahve öğütücüsü">
+          <img id="grinder-img" src="img/ogutucu-normal.png" alt="Kahve öğütücüsü" loading="lazy" decoding="async">
+          <span id="grinder-badge" class="item-badge hidden"></span>
         </button>
 
-        <!-- Kahve Poşeti (Öğütücü boşalınca sürüklenir / tıklanır) -->
-        <div id="coffee-bag-zone" class="bar-item coffee-bag-zone" title="Kahve Poşeti">
-          <img id="coffee-bag-img" src="img/kahve-poseti.png" alt="Kahve Poşeti" draggable="false" />
+        <button id="coffee-bag-zone" type="button" class="bar-item coffee-bag-zone" aria-label="Kahve çekirdeği poşeti">
+          <img src="img/kahve-poseti.png" alt="Kahve çekirdeği poşeti" loading="lazy" decoding="async">
+        </button>
+
+        <div class="bar-item tamp-station-img" aria-hidden="true">
+          <img src="img/tamp-istasyonu.png" alt="" loading="lazy" decoding="async">
         </div>
 
-        <!-- Cimbali Espresso Makinesi -->
-        <button id="cimbali-zone" type="button" class="bar-item cimbali-zone" title="Espresso Makinesi">
-          <img id="cimbali-img" src="img/cimbali-normal.png" alt="Cimbali Makinesi" draggable="false" />
-          <span id="cimbali-badge" class="item-badge hidden">TAMİR</span>
+        <button id="temper-zone" type="button" class="bar-item temper-zone" aria-label="Temper">
+          <img src="img/temper.png" alt="Temper" loading="lazy" decoding="async">
+        </button>
+
+        <button id="portafilter-zone" type="button" class="bar-item portafilter-zone at-grinder" aria-label="Portafiltre">
+          <img id="portafilter-img" src="img/portofiltre-bos.png" alt="Portafiltre" loading="lazy" decoding="async">
+        </button>
+
+        <button id="knockbox-zone" type="button" class="bar-item knockbox-zone" aria-label="Posa çekmecesi">
+          <span>BOŞALT</span>
+        </button>
+
+        <!-- Orta: Cimbali + Aktif Fincan -->
+        <button id="cimbali-zone" type="button" class="bar-item cimbali-zone" aria-label="Cimbali espresso makinesi">
+          <img id="cimbali-img" src="img/cimbali-normal.png" alt="Cimbali espresso makinesi" loading="lazy" decoding="async">
+          <span id="cimbali-badge" class="item-badge hidden"></span>
           <div id="brew-progress-wrap" class="brew-progress hidden">
             <div id="brew-progress-fill"></div>
           </div>
         </button>
 
-        <!-- Tamp İstasyonu + Temper + Portafiltre + Çekmece (Knockbox) -->
-        <img id="tamp-station-img" src="img/temp-istasyonu.png" alt="Tamp İstasyonu" class="bar-item tamp-station-img" draggable="false" />
+        <div id="active-cup-zone" class="bar-item active-cup-zone hidden" role="button" tabindex="0" aria-label="Hazırlanan fincan">
+          <img id="active-cup-img" src="img/espresso-bos.png" alt="Aktif fincan" loading="lazy" decoding="async">
+        </div>
 
-        <button id="temper-zone" type="button" class="bar-item temper-zone" title="Temper (Kahveyi Sıkıştır)">
-          <img id="temper-img" src="img/temper.png" alt="Temper" draggable="false" />
+        <!-- Sağ: Süt, Pitcher, Fincan Rafı ve Servis Alanı -->
+        <button id="milk-box-zone" type="button" class="bar-item milk-box-zone" aria-label="Süt kutusu">
+          <img src="img/sut-kutusu.png" alt="Süt kutusu" loading="lazy" decoding="async">
         </button>
 
-        <button id="portafilter-zone" type="button" class="bar-item portafilter-zone at-grinder" title="Portafiltre">
-          <img id="portafilter-img" src="img/portofiltre-bos.png" alt="Portafiltre" draggable="false" />
-        </button>
+        <div id="pitcher-zone" class="bar-item pitcher-zone" role="button" tabindex="0" aria-label="Süt pitcher">
+          <img id="pitcher-img" src="img/pitcher-bos.png" alt="Süt sürahisi" loading="lazy" decoding="async">
+        </div>
 
-        <button id="knockbox-zone" type="button" class="bar-item knockbox-zone" title="Tamp Çekmecesi (Posayı Boşalt)">
-          <span>BOŞALT</span>
-        </button>
-
-        <!-- Süt & Pitcher -->
-        <button id="milk-box-zone" type="button" class="bar-item milk-box-zone" title="Süt Kutusu">
-          <img id="milk-box-img" src="img/sut-kutusu.png" alt="Süt Kutusu" draggable="false" />
-        </button>
-
-        <button id="pitcher-zone" type="button" class="bar-item pitcher-zone" title="Süt Sürahisi (Pitcher)">
-          <img id="pitcher-img" src="img/pitcher-bos.png" alt="Pitcher" draggable="false" />
-        </button>
-
-        <!-- Sağ Üst Raftaki 3 Fincan Seçim Alanı -->
-        <button id="cup-shelf-espresso" type="button" class="cup-hotspot cup-es" data-cup="espresso" title="Espresso Fincanı Al">
+        <button id="cup-shelf-espresso" type="button" class="cup-hotspot cup-es" data-cup="espresso" aria-label="Espresso fincanı seç">
           <span>Espresso</span>
         </button>
-        <button id="cup-shelf-americano" type="button" class="cup-hotspot cup-am" data-cup="americano" title="Americano Kupası Al">
+        <button id="cup-shelf-americano" type="button" class="cup-hotspot cup-am" data-cup="americano" aria-label="Americano kupası seç">
           <span>Americano</span>
         </button>
-        <button id="cup-shelf-latte" type="button" class="cup-hotspot cup-la" data-cup="latte" title="Latte Fincanı Al">
+        <button id="cup-shelf-latte" type="button" class="cup-hotspot cup-la" data-cup="latte" aria-label="Latte fincanı seç">
           <span>Latte</span>
         </button>
 
-        <!-- Aktif Hazırlanan Fincan -->
-        <div id="active-cup-zone" class="bar-item active-cup-zone hidden" title="Hazırlanan Fincan">
-          <img id="active-cup-img" src="img/espresso-bos.png" alt="Aktif Fincan" draggable="false" />
-        </div>
-
-        <!-- Sağ Alt Çizgili Servis Alanı -->
-        <div id="serving-zone" class="serving-zone" title="Hazır kahveyi buraya koy">
+        <button id="serving-zone" type="button" class="serving-zone" aria-label="Servis alanı">
           <span id="serving-label">SERVİS ALANI</span>
-        </div>
+        </button>
 
-        <!-- Hatalı Fincanı At / Sıfırla (Fincanın hemen altında, büyük) -->
-        <button id="btn-trash-cup" type="button" class="comic-btn danger trash-btn hidden">🗑 Fincanı Dök</button>
+        <button id="btn-trash-cup" type="button" class="comic-btn danger trash-btn hidden">Fincanı Dök</button>
       </section>
 
-      <!-- BİLDİRİM TOAST (Sağ üstte, fincanı/butonu kapatmaz) -->
-      <div id="toast" class="toast hidden"></div>
-
-      <!-- BAŞLANGIÇ EKRANI -->
+      <!-- BAŞLANGIÇ PENCERESİ -->
       <div id="start-overlay" class="overlay">
         <div class="modal-card">
           <h1>Aura Cafe</h1>
-          <p class="subtitle">5 dakikalık vardiya boyunca siparişleri al, hazırla ve müşterilere servis et!</p>
+          <p class="subtitle">5 dakikalık vardiyada siparişleri doğru ve hızlı hazırla, arızaları tamir et, kusursuz latte art çiz!</p>
           <ul class="mini-rules">
-            <li>Müşteri tezgâhında siparişi onayla ve bar'a geç.</li>
-            <li>Fincan seç → Öğüt → Temple → Espresso çek → Posa çekmecesine boşalt → İsteğe göre su veya süt ekle.</li>
-            <li>Hazır ürünü çizgili servis alanına koy, sonra müşteriye sürükleyip ödemeyi al!</li>
+            <li>Doğru fincanı seç, öğüt, temple ve Cimbali'den espresso çek.</li>
+            <li>Posa çekmecesini boşaltmadan yeni kahve öğütemezsin.</li>
+            <li>Latte Art'ta çizgilerden taşmadan %72+ izleme yakalarsan <strong>+₺20</strong> bonus alırsın.</li>
+            <li>Müşteri sabır çubuğu yeşilken servis etmek maksimum bahşiş kazandırır.</li>
           </ul>
-          <button id="btn-start" type="button" class="comic-btn primary large">OYNA</button>
-          <small class="music-note">🎵 Oyna'ya basınca kafe müziği başlar (sağ üstten kapatılabilir).</small>
+          <button id="btn-start" type="button" class="comic-btn primary large">BAŞLA</button>
+          <small class="music-note">İlk tıklamada lo-fi kafe müziği otomatik başlar.</small>
         </div>
       </div>
 
-      <!-- LATTE ART ÇİZİM PENCERESİ -->
-      <div id="latte-overlay" class="overlay hidden">
+      <!-- LATTE ART PENCERESİ -->
+      <div id="latte-overlay" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="latte-modal-title">
         <div class="modal-card latte-modal">
-          <h2>Latte Art Zamanı!</h2>
-          <p class="subtitle">Parmağın veya farenle köpük desenini çiz (+₺20 bonus)</p>
-          <canvas id="latte-canvas" width="320" height="320"></canvas>
+          <h2 id="latte-modal-title">Latte Art</h2>
+          <div class="latte-meta-row">
+            <span id="latte-pattern-name" class="latte-pattern-pill">Desen: Kalp</span>
+            <div id="latte-live-stats" class="latte-live-stats">Hedef: %72+ izleme, sıfır taşma (+₺20)</div>
+          </div>
+          <canvas id="latte-canvas" width="320" height="320" aria-label="Latte art çizim alanı"></canvas>
           <div class="modal-actions">
             <button id="btn-latte-clear" type="button" class="comic-btn secondary">Temizle</button>
-            <button id="btn-latte-done" type="button" class="comic-btn primary">Tamamla &amp; Dök</button>
+            <button id="btn-latte-done" type="button" class="comic-btn primary">Tamamla</button>
           </div>
         </div>
       </div>
 
-      <!-- ÖDEME DİYALOĞU -->
-      <div id="payment-overlay" class="overlay hidden">
-        <div class="modal-card payment-modal">
-          <h2 id="payment-title">Teşekkürler!</h2>
-          <p id="payment-text">Kahve tam istediğim gibi olmuş.</p>
-          <div id="payment-breakdown" class="payment-breakdown"></div>
-          <button id="btn-collect-payment" type="button" class="comic-btn primary large">Ödemeyi Al</button>
-        </div>
-      </div>
-
-      <!-- GÜN SONU (5 DAKİKA BİTTİ) -->
-      <div id="end-overlay" class="overlay hidden">
+      <!-- ÖDEME PENCERESİ -->
+      <div id="payment-overlay" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="payment-title">
         <div class="modal-card">
-          <h1>Vardiya Tamamlandı!</h1>
-          <p class="subtitle">5 dakikalık Aura Cafe vardiyan sona erdi.</p>
-          <div id="end-stats" class="payment-breakdown"></div>
-          <button id="btn-restart" type="button" class="comic-btn primary large">Tekrar Oyna</button>
+          <h2 id="payment-title">Ödeme Hazır!</h2>
+          <p id="payment-text" class="subtitle"></p>
+          <div id="payment-breakdown" class="payment-breakdown"></div>
+          <button id="btn-collect-payment" type="button" class="comic-btn primary">Ödemeyi Al</button>
         </div>
       </div>
 
-    </div>
-  </div>
+      <!-- VARDİYA SONU PENCERESİ -->
+      <div id="end-overlay" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="end-title">
+        <div class="modal-card">
+          <h2 id="end-title">Vardiya Bitti!</h2>
+          <div id="end-stats" class="payment-breakdown"></div>
+          <button id="btn-restart" type="button" class="comic-btn primary large">TEKRAR OYNA</button>
+        </div>
+      </div>
 
-  <script src="script.js"></script>
+      <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+    </div>
+  </main>
 </body>
 </html>

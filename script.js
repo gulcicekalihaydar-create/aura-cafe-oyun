@@ -250,6 +250,9 @@ const state = {
   milkSteamed: false,
   isSteaming: false,
   latteArtBonus: 0,
+  latteArtDataUrl: null,
+  latteArtMeta: null,
+  shiftArtworks: [],
   isBrewing: false,
   isAnimating: false,
   animToken: 0,
@@ -480,8 +483,10 @@ function updateHUD() {
   }
 
   const ratio = Math.max(0, Math.min(1, state.patience / PATIENCE_DURATION));
+  const pct = Math.round(ratio * 100);
   const fill = $("patience-fill");
   fill.style.width = `${ratio * 100}%`;
+  $("patience-wrap").setAttribute("aria-valuenow", String(pct));
   if (ratio > 0.6) fill.style.backgroundColor = "var(--ok)";
   else if (ratio > 0.25) fill.style.backgroundColor = "var(--warn)";
   else fill.style.backgroundColor = "var(--bad)";
@@ -511,7 +516,10 @@ function startGame() {
     shiftEnding: false,
     paymentOpen: false,
     readyCupForCustomer: null,
-    readyCupType: null
+    readyCupType: null,
+    latteArtDataUrl: null,
+    latteArtMeta: null,
+    shiftArtworks: []
   });
 
   $("start-overlay").classList.add("hidden");
@@ -576,6 +584,9 @@ function spawnCustomer() {
   state.readyCupForCustomer = null;
   state.readyCupType = null;
   state.latteArtBonus = 0;
+  state.latteArtDataUrl = null;
+  state.latteArtMeta = null;
+  syncCupArtOverlays();
   toggleRecipeNote(false);
 
   if (state.served >= 2 && !state.cimbaliBroken && !state.grinderBroken) {
@@ -628,6 +639,9 @@ function resetBarStation() {
   state.milkSteamed = false;
   state.isSteaming = false;
   state.latteArtBonus = 0;
+  state.latteArtDataUrl = null;
+  state.latteArtMeta = null;
+  syncCupArtOverlays();
   state.isBrewing = false;
   state.isAnimating = false;
 
@@ -740,11 +754,16 @@ function renderBar() {
     cupZone.classList.remove("hidden");
     cupZone.classList.toggle("at-espresso", state.cupAt === "espresso");
     cupZone.classList.toggle("at-water", state.cupAt === "water");
-    $("active-cup-img").src = MENU[state.cupType][state.cupStage];
+    $("active-cup-img").src =
+      state.cupType === "latte" && state.cupStage === "hazir" && state.latteArtDataUrl
+        ? MENU.latte.espresso
+        : MENU[state.cupType][state.cupStage];
+    syncCupArtOverlays();
     trashBtn.classList.remove("hidden");
   } else {
     cupZone.classList.add("hidden");
     cupZone.classList.remove("at-espresso", "at-water");
+    syncCupArtOverlays();
     trashBtn.classList.add("hidden");
   }
 
@@ -826,6 +845,10 @@ function selectCup(type) {
   state.cupType = type;
   state.cupStage = "bos";
   state.cupAt = "counter";
+  state.latteArtBonus = 0;
+  state.latteArtDataUrl = null;
+  state.latteArtMeta = null;
+  syncCupArtOverlays();
   $("active-cup-img").src = MENU[type].bos;
   clearHighlights();
 
@@ -902,7 +925,7 @@ function refillBeans() {
   }, 1180);
 }
 
-// Öğütücüden kahve çekilmesi — daha uzun dökülür, portafiltre sepeti dolumu
+// Öğütücüden kahve çekilmesi
 function handleGrinderClick() {
   if (isBusy()) return;
   if (state.grinderBroken) {
@@ -1422,18 +1445,241 @@ function handlePitcherClick() {
 }
 
 /* =========================================================
-   LATTE ART ÇİZİM (CANVAS)
+   LATTE ART ÇİZİM (4 DESEN, KATI HASSASİYET & KAYIT)
    ========================================================= */
 const latteCanvas = $("latte-canvas");
 const lctx = latteCanvas.getContext("2d");
+
+const ART_SIZE = 320;
+const ART_STORAGE_KEY = "auraCafe_latteArtGallery";
+const ART_RULES = {
+  brushWidth: 11,
+  coverageDist: 16,   // Şablon noktasının çizilmiş sayılması için max mesafe (px)
+  softOutDist: 18,    // Bu mesafeyi aşan her nokta "sapma" sayılır
+  hardFailDist: 26,   // Bu mesafeyi aşmak bonusu ANINDA iptal eder
+  maxOutsidePoints: 6,
+  maxOutsideRatio: 0.06,
+  minCoverage: 0.72,
+  minDrawnPoints: 18
+};
+
+// Şeffaf ayrı çizim katmanı: kaydedilen görselde rehber çizgiler yer almaz
+const strokeCanvas = document.createElement("canvas");
+strokeCanvas.width = ART_SIZE;
+strokeCanvas.height = ART_SIZE;
+const sctx = strokeCanvas.getContext("2d");
+
+function sampleQuadratic(p0, p1, p2, steps = 26) {
+  const pts = [];
+  for (let i = 0; i <= steps; i++) {
+    const t = i / steps;
+    const u = 1 - t;
+    pts.push({
+      x: u * u * p0.x + 2 * u * t * p1.x + t * t * p2.x,
+      y: u * u * p0.y + 2 * u * t * p1.y + t * t * p2.y
+    });
+  }
+  return pts;
+}
+
+function sampleCubic(p0, p1, p2, p3, steps = 32) {
+  const pts = [];
+  for (let i = 0; i <= steps; i++) {
+    const t = i / steps;
+    const u = 1 - t;
+    pts.push({
+      x: u*u*u*p0.x + 3*u*u*t*p1.x + 3*u*t*t*p2.x + t*t*t*p3.x,
+      y: u*u*u*p0.y + 3*u*u*t*p1.y + 3*u*t*t*p2.y + t*t*t*p3.y
+    });
+  }
+  return pts;
+}
+
+function sampleLine(p0, p1, steps = 24) {
+  const pts = [];
+  for (let i = 0; i <= steps; i++) {
+    const t = i / steps;
+    pts.push({ x: p0.x + (p1.x - p0.x) * t, y: p0.y + (p1.y - p0.y) * t });
+  }
+  return pts;
+}
+
+const LATTE_PATTERNS = [
+  {
+    id: "heart",
+    name: "Kalp",
+    buildStrokes: () => [
+      sampleCubic({ x: 160, y: 128 }, { x: 122, y: 78 }, { x: 76, y: 124 }, { x: 160, y: 218 }),
+      sampleCubic({ x: 160, y: 128 }, { x: 198, y: 78 }, { x: 244, y: 124 }, { x: 160, y: 218 })
+    ]
+  },
+  {
+    id: "tulip",
+    name: "Lale",
+    buildStrokes: () => [
+      sampleQuadratic({ x: 96, y: 178 }, { x: 160, y: 238 }, { x: 224, y: 178 }),
+      sampleQuadratic({ x: 108, y: 144 }, { x: 160, y: 196 }, { x: 212, y: 144 }),
+      sampleCubic({ x: 160, y: 118 }, { x: 136, y: 100 }, { x: 124, y: 128 }, { x: 160, y: 152 }, 20),
+      sampleCubic({ x: 160, y: 118 }, { x: 184, y: 100 }, { x: 196, y: 128 }, { x: 160, y: 152 }, 20),
+      sampleLine({ x: 160, y: 102 }, { x: 160, y: 226 }, 22)
+    ]
+  },
+  {
+    id: "rosetta",
+    name: "Rosetta",
+    buildStrokes: () => [
+      sampleQuadratic({ x: 98, y: 196 }, { x: 160, y: 238 }, { x: 222, y: 196 }),
+      sampleQuadratic({ x: 108, y: 164 }, { x: 160, y: 200 }, { x: 212, y: 164 }),
+      sampleQuadratic({ x: 120, y: 134 }, { x: 160, y: 164 }, { x: 200, y: 134 }),
+      sampleLine({ x: 160, y: 98 }, { x: 160, y: 228 }, 24)
+    ]
+  },
+  {
+    id: "swan",
+    name: "Kuğu",
+    buildStrokes: () => [
+      sampleQuadratic({ x: 92, y: 182 }, { x: 160, y: 238 }, { x: 222, y: 174 }),
+      sampleQuadratic({ x: 98, y: 178 }, { x: 148, y: 144 }, { x: 194, y: 174 }),
+      sampleCubic({ x: 194, y: 174 }, { x: 228, y: 150 }, { x: 216, y: 94 }, { x: 164, y: 108 }, 34)
+    ]
+  }
+];
+
+let currentPattern = LATTE_PATTERNS[0];
+let lastPatternId = null;
+let guideStrokes = [];
+let guidePoints = [];
+let hitGuide = new Uint8Array(0);
 let isDrawingLatte = false;
-let lattePoints = 0;
+let lastLattePt = null;
+let drawnPointsCount = 0;
+let outsidePointsCount = 0;
+let hardFailTriggered = false;
+let warningPlayed = false;
 
-function resetLatteCanvas() {
-  lattePoints = 0;
+function ensureLatteModalUI() {
+  const modal = latteCanvas.closest(".latte-modal") || latteCanvas.parentElement;
+  if (!$("latte-pattern-name")) {
+    const meta = document.createElement("div");
+    meta.className = "latte-meta-row";
+    meta.innerHTML = `
+      <span id="latte-pattern-name" class="latte-pattern-pill">Desen: Kalp</span>
+      <div id="latte-live-stats" class="latte-live-stats">Hedef: %72+ izleme, sıfır taşma (+₺20)</div>
+    `;
+    modal.insertBefore(meta, latteCanvas);
+  }
+}
+
+function ensureCupArtOverlay(containerEl, id) {
+  if (!containerEl) return null;
+  let img = $(id);
+  if (!img) {
+    img = document.createElement("img");
+    img.id = id;
+    img.className = "cup-latte-art-overlay hidden";
+    img.alt = "Çizilen latte art";
+    containerEl.appendChild(img);
+  }
+  return img;
+}
+
+function syncCupArtOverlays() {
+  const barOverlay = ensureCupArtOverlay($("active-cup-zone"), "active-cup-art");
+  const custOverlay = ensureCupArtOverlay($("customer-counter-cup"), "customer-cup-art");
+
+  const showBar = state.cupType === "latte" && state.cupStage === "hazir" && Boolean(state.latteArtDataUrl);
+  if (barOverlay) {
+    if (showBar) {
+      barOverlay.src = state.latteArtDataUrl;
+      barOverlay.classList.remove("hidden");
+    } else {
+      barOverlay.classList.add("hidden");
+    }
+  }
+
+  const showCust = state.readyCupType === "latte" && Boolean(state.latteArtDataUrl);
+  if (custOverlay) {
+    if (showCust) {
+      custOverlay.src = state.latteArtDataUrl;
+      custOverlay.classList.remove("hidden");
+    } else {
+      custOverlay.classList.add("hidden");
+    }
+  }
+}
+
+function saveLatteArtToGallery(entry) {
+  state.shiftArtworks.push(entry);
+  try {
+    const raw = localStorage.getItem(ART_STORAGE_KEY);
+    const list = raw ? JSON.parse(raw) : [];
+    list.unshift(entry);
+    localStorage.setItem(ART_STORAGE_KEY, JSON.stringify(list.slice(0, 12)));
+  } catch {
+    // Gizli sekme veya kota sınırı varsa sessizce geç
+  }
+}
+
+function pickLattePattern() {
+  const pool = LATTE_PATTERNS.filter((p) => p.id !== lastPatternId);
+  const chosen = pool[Math.floor(Math.random() * pool.length)];
+  lastPatternId = chosen.id;
+  return chosen;
+}
+
+function computeLatteStats() {
+  let covered = 0;
+  for (let i = 0; i < hitGuide.length; i++) {
+    if (hitGuide[i]) covered++;
+  }
+  const coverage = hitGuide.length > 0 ? covered / hitGuide.length : 0;
+  const accuracy = drawnPointsCount > 0 ? Math.max(0, 1 - outsidePointsCount / drawnPointsCount) : 1;
+  const failed =
+    hardFailTriggered ||
+    outsidePointsCount >= ART_RULES.maxOutsidePoints ||
+    (drawnPointsCount >= 10 && accuracy < 1 - ART_RULES.maxOutsideRatio);
+  const passed = !failed && drawnPointsCount >= ART_RULES.minDrawnPoints && coverage >= ART_RULES.minCoverage;
+  return { coverage, accuracy, outsideCount: outsidePointsCount, failed, passed };
+}
+
+function updateLatteLiveUI() {
+  const stats = computeLatteStats();
+  const el = $("latte-live-stats");
+  if (!el) return;
+
+  const covPct = Math.round(stats.coverage * 100);
+  const accPct = Math.round(stats.accuracy * 100);
+
+  latteCanvas.classList.remove("art-ok", "art-failed");
+  el.classList.remove("ok", "failed");
+
+  if (drawnPointsCount === 0) {
+    el.textContent = "Hedef: %72+ izleme, sıfır taşma (+₺20)";
+    return;
+  }
+
+  if (stats.failed) {
+    latteCanvas.classList.add("art-failed");
+    el.classList.add("failed");
+    el.textContent = `Çizgiden taşma! Bonus iptal (İz: %${covPct} • Doğ: %${accPct})`;
+    if (!warningPlayed) {
+      warningPlayed = true;
+      audio.warn();
+    }
+  } else if (stats.passed) {
+    latteCanvas.classList.add("art-ok");
+    el.classList.add("ok");
+    el.textContent = `Mükemmel! +₺20 hazır (İz: %${covPct} • Doğ: %${accPct})`;
+  } else {
+    el.textContent = `İzleme: %${covPct} • Doğruluk: %${accPct} (Hedef: %72)`;
+  }
+}
+
+function renderLatteCanvasFrame(lastErrorPt = null) {
   lctx.fillStyle = "#5C3D28";
-  lctx.fillRect(0, 0, 320, 320);
+  lctx.fillRect(0, 0, ART_SIZE, ART_SIZE);
 
+  // Kahve kreması yüzeyi
   lctx.beginPath();
   lctx.arc(160, 160, 138, 0, Math.PI * 2);
   lctx.fillStyle = "#7D5236";
@@ -1442,56 +1688,192 @@ function resetLatteCanvas() {
   lctx.strokeStyle = "#3E2616";
   lctx.stroke();
 
-  lctx.strokeStyle = "rgba(250, 243, 232, 0.25)";
-  lctx.lineWidth = 2;
-  lctx.beginPath();
-  lctx.moveTo(160, 215);
-  lctx.bezierCurveTo(90, 165, 95, 95, 160, 135);
-  lctx.bezierCurveTo(225, 95, 230, 165, 160, 215);
-  lctx.stroke();
+  // Tolerans bandı + kesikli kılavuz çizgisi
+  lctx.save();
+  lctx.lineCap = "round";
+  lctx.lineJoin = "round";
+  guideStrokes.forEach((pts) => {
+    lctx.beginPath();
+    pts.forEach((p, idx) => (idx === 0 ? lctx.moveTo(p.x, p.y) : lctx.lineTo(p.x, p.y)));
+    lctx.strokeStyle = "rgba(250, 243, 232, 0.14)";
+    lctx.lineWidth = ART_RULES.softOutDist * 1.45;
+    lctx.stroke();
+
+    lctx.setLineDash([6, 6]);
+    lctx.strokeStyle = "rgba(250, 243, 232, 0.62)";
+    lctx.lineWidth = 2;
+    lctx.stroke();
+    lctx.setLineDash([]);
+  });
+  lctx.restore();
+
+  // Başlangıç noktası işareti
+  if (drawnPointsCount === 0 && guideStrokes[0]?.[0]) {
+    const s = guideStrokes[0][0];
+    lctx.beginPath();
+    lctx.arc(s.x, s.y, 7, 0, Math.PI * 2);
+    lctx.fillStyle = "#F59E0B";
+    lctx.fill();
+    lctx.lineWidth = 2;
+    lctx.strokeStyle = "#2B2118";
+    lctx.stroke();
+  }
+
+  // Oyuncunun köpük çizimi
+  lctx.drawImage(strokeCanvas, 0, 0);
+
+  // Taşma noktasında kırmızı halka uyarısı
+  if (lastErrorPt) {
+    lctx.beginPath();
+    lctx.arc(lastErrorPt.x, lastErrorPt.y, 12, 0, Math.PI * 2);
+    lctx.strokeStyle = "#E14B36";
+    lctx.lineWidth = 3;
+    lctx.stroke();
+  }
+}
+
+function resetLatteCanvas(pickNew = false) {
+  if (pickNew) currentPattern = pickLattePattern();
+
+  guideStrokes = currentPattern.buildStrokes();
+  guidePoints = guideStrokes.flat();
+  hitGuide = new Uint8Array(guidePoints.length);
+
+  isDrawingLatte = false;
+  lastLattePt = null;
+  drawnPointsCount = 0;
+  outsidePointsCount = 0;
+  hardFailTriggered = false;
+  warningPlayed = false;
+
+  sctx.clearRect(0, 0, ART_SIZE, ART_SIZE);
+
+  ensureLatteModalUI();
+  const titleEl = $("latte-pattern-name");
+  if (titleEl) titleEl.textContent = `Desen: ${currentPattern.name}`;
+
+  renderLatteCanvasFrame();
+  updateLatteLiveUI();
 }
 
 function openLatteArtModal() {
-  resetLatteCanvas();
+  resetLatteCanvas(true);
   $("latte-overlay").classList.remove("hidden");
 }
 
 function canvasPos(e) {
   const rect = latteCanvas.getBoundingClientRect();
+  const innerLeft = rect.left + latteCanvas.clientLeft;
+  const innerTop = rect.top + latteCanvas.clientTop;
+  const innerW = latteCanvas.clientWidth || rect.width;
+  const innerH = latteCanvas.clientHeight || rect.height;
   return {
-    x: ((e.clientX - rect.left) / rect.width) * latteCanvas.width,
-    y: ((e.clientY - rect.top) / rect.height) * latteCanvas.height
+    x: ((e.clientX - innerLeft) / innerW) * ART_SIZE,
+    y: ((e.clientY - innerTop) / innerH) * ART_SIZE
   };
 }
 
+function nearestGuideDistance(x, y) {
+  let minD = Infinity;
+  for (let i = 0; i < guidePoints.length; i++) {
+    const dx = x - guidePoints[i].x;
+    const dy = y - guidePoints[i].y;
+    const d = Math.hypot(dx, dy);
+    if (d < minD) minD = d;
+    if (d <= ART_RULES.coverageDist) hitGuide[i] = 1;
+  }
+  return minD;
+}
+
+function stampArtPoint(x, y) {
+  drawnPointsCount++;
+  const dist = nearestGuideDistance(x, y);
+  let errorPt = null;
+
+  if (dist > ART_RULES.hardFailDist) {
+    outsidePointsCount++;
+    hardFailTriggered = true;
+    errorPt = { x, y };
+  } else if (dist > ART_RULES.softOutDist) {
+    outsidePointsCount++;
+    errorPt = { x, y };
+  }
+
+  sctx.fillStyle = "#FAF3E8";
+  sctx.beginPath();
+  sctx.arc(x, y, ART_RULES.brushWidth / 2, 0, Math.PI * 2);
+  sctx.fill();
+
+  return errorPt;
+}
+
 latteCanvas.addEventListener("pointerdown", (e) => {
+  e.preventDefault();
+  latteCanvas.setPointerCapture?.(e.pointerId);
   isDrawingLatte = true;
   const p = canvasPos(e);
-  lctx.beginPath();
-  lctx.moveTo(p.x, p.y);
-  lctx.strokeStyle = "#FAF3E8";
-  lctx.lineWidth = 18;
-  lctx.lineCap = "round";
-  lctx.lineJoin = "round";
+  lastLattePt = p;
+  const err = stampArtPoint(p.x, p.y);
+  renderLatteCanvasFrame(err);
+  updateLatteLiveUI();
 });
 
 latteCanvas.addEventListener("pointermove", (e) => {
   if (!isDrawingLatte) return;
   const p = canvasPos(e);
-  lctx.lineTo(p.x, p.y);
-  lctx.stroke();
-  lattePoints++;
+  const prev = lastLattePt || p;
+  const segLen = Math.hypot(p.x - prev.x, p.y - prev.y);
+  const steps = Math.max(1, Math.ceil(segLen / 3));
+
+  let lastErr = null;
+  for (let i = 1; i <= steps; i++) {
+    const t = i / steps;
+    const ix = prev.x + (p.x - prev.x) * t;
+    const iy = prev.y + (p.y - prev.y) * t;
+    const err = stampArtPoint(ix, iy);
+    if (err) lastErr = err;
+  }
+
+  lastLattePt = p;
+  renderLatteCanvasFrame(lastErr);
+  updateLatteLiveUI();
 });
 
-window.addEventListener("pointerup", () => { isDrawingLatte = false; });
+const stopLatteDraw = () => {
+  isDrawingLatte = false;
+  lastLattePt = null;
+};
+window.addEventListener("pointerup", stopLatteDraw);
+window.addEventListener("pointercancel", stopLatteDraw);
 
 $("btn-latte-clear").addEventListener("click", () => {
   audio.click();
-  resetLatteCanvas();
+  resetLatteCanvas(false);
 });
 
 $("btn-latte-done").addEventListener("click", () => {
-  state.latteArtBonus = lattePoints >= 12 ? 20 : 0;
+  const stats = computeLatteStats();
+  const hasDrawing = drawnPointsCount >= 10;
+
+  state.latteArtBonus = stats.passed ? 20 : 0;
+  state.latteArtDataUrl = hasDrawing ? strokeCanvas.toDataURL("image/png") : null;
+  state.latteArtMeta = {
+    patternName: currentPattern.name,
+    coverage: Math.round(stats.coverage * 100),
+    accuracy: Math.round(stats.accuracy * 100),
+    bonus: state.latteArtBonus,
+    passed: stats.passed,
+    failed: stats.failed,
+    createdAt: Date.now()
+  };
+
+  if (state.latteArtDataUrl) {
+    saveLatteArtToGallery({
+      ...state.latteArtMeta,
+      dataUrl: state.latteArtDataUrl
+    });
+  }
+
   state.pitcherFull = false;
   state.milkSteamed = false;
   state.cupStage = "hazir";
@@ -1501,7 +1883,14 @@ $("btn-latte-done").addEventListener("click", () => {
   renderBar();
   pulseCupBounce();
   spawnPopRing(48.5, 76.5);
-  showToast(state.latteArtBonus > 0 ? "Harika desen! (+₺20 bonus)" : "Latte hazır! Çizgili alana koy.");
+
+  if (stats.passed) {
+    showToast(`${currentPattern.name} harika oldu! (+₺20 bonus)`);
+  } else if (stats.failed) {
+    showToast("Çizgilerden çıkıldığı için Latte Art bonusu iptal edildi.");
+  } else {
+    showToast("Desen eksik kaldı; Latte bonussuz tamamlandı.");
+  }
 });
 
 /* =========================================================
@@ -1523,7 +1912,12 @@ function moveCupToCustomerCounter() {
   state.readyCupForCustomer = MENU[state.cupType].hazir;
   state.readyCupType = state.cupType;
 
-  $("customer-cup-img").src = state.readyCupForCustomer;
+  $("customer-cup-img").src =
+    state.cupType === "latte" && state.latteArtDataUrl
+      ? MENU.latte.espresso
+      : state.readyCupForCustomer;
+  syncCupArtOverlays();
+
   const cupEl = $("customer-counter-cup");
   cupEl.style.left = "";
   cupEl.style.bottom = "";
@@ -1595,8 +1989,22 @@ function deliverCoffeeToCustomer() {
     html += `<div class="payment-row"><span>Latte Art Bonusu</span><strong>+₺${artBonus}</strong></div>`;
   }
   html += `<div class="payment-row total"><span>Toplam Kazanç</span><strong>₺${total}</strong></div>`;
-  $("payment-breakdown").innerHTML = html;
 
+  if (state.readyCupType === "latte" && state.latteArtDataUrl && state.latteArtMeta) {
+    const m = state.latteArtMeta;
+    html += `
+      <div class="payment-art-preview">
+        <div class="payment-art-cup"><img src="${state.latteArtDataUrl}" alt="${m.patternName} deseni"></div>
+        <div class="payment-art-info">
+          <strong>Desen: ${m.patternName}</strong><br>
+          İzleme: %${m.coverage} • Doğruluk: %${m.accuracy}<br>
+          <span>${m.passed ? "Sonuç: +₺20 Bonus" : "Sonuç: Bonus iptal"}</span>
+        </div>
+      </div>
+    `;
+  }
+
+  $("payment-breakdown").innerHTML = html;
   $("payment-overlay").classList.remove("hidden");
 }
 
@@ -1623,6 +2031,24 @@ function endShift() {
     <div class="payment-row"><span>Tamir Gideri</span><strong>-₺${state.repairSpent}</strong></div>
     <div class="payment-row total"><span>Toplam Kasa</span><strong>₺${state.cash}</strong></div>
   `;
+
+  if (state.shiftArtworks.length > 0) {
+    const cards = state.shiftArtworks
+      .map((a) => `
+        <div class="art-gallery-item">
+          <div class="payment-art-cup"><img src="${a.dataUrl}" alt="${a.patternName}"></div>
+          <span>${a.patternName}</span>
+        </div>
+      `)
+      .join("");
+    $("end-stats").innerHTML += `
+      <div class="art-gallery-strip">
+        <div class="art-gallery-title">Kaydedilen Latte Artlar (${state.shiftArtworks.length})</div>
+        <div class="art-gallery-grid">${cards}</div>
+      </div>
+    `;
+  }
+
   $("end-overlay").classList.remove("hidden");
 }
 
@@ -1748,6 +2174,9 @@ $("btn-trash-cup").addEventListener("click", () => {
   state.cupStage = null;
   state.cupAt = "counter";
   state.latteArtBonus = 0;
+  state.latteArtDataUrl = null;
+  state.latteArtMeta = null;
+  syncCupArtOverlays();
   showToast("Fincan boşaltıldı.");
   renderBar();
 });
@@ -1774,7 +2203,8 @@ makeDraggable($("customer-counter-cup"), $("customer-drop-zone"), {
 
 makeDraggable($("active-cup-zone"), $("serving-zone"), {
   canStart: () => state.cupStage === "hazir" && !isBusy(),
-  onDrop: moveCupToCustomerCounter
+  onDrop: moveCupToCustomerCounter,
+  onClick: moveCupToCustomerCounter
 });
 
 makeDraggable($("coffee-bag-zone"), $("grinder-zone"), {
