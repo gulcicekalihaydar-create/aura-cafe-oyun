@@ -547,7 +547,7 @@ button {
 }
 
 .temper-zone {
-  left: 6.9%;
+  left: 8%;
   bottom: 17.9%;
   width: 7.5%;
   height: 16%;
@@ -578,7 +578,7 @@ button {
 }
 
 .portafilter-zone.at-tamp {
-  left: 1.15%;
+  left: 2%;
   bottom: 9.7%;
   width: 11.7%;
   height: 15.6%;
@@ -920,8 +920,8 @@ button {
    ====================================== */
 .fx-ground {
   position: absolute;
-  width: 5px;
-  height: 5px;
+  width: 7px;
+  height: 7px;
   border-radius: 50%;
   background: #3E2414;
   border: 1px solid var(--ink);
@@ -931,9 +931,9 @@ button {
 /* Küçültülmüş ve portafiltre sepetine ortalanmış kahve tepesi */
 .fx-pf-mound {
   position: absolute;
-  left: 7.5%;
-  bottom: 47.8%;
-  width: 2.8%;
+  left: 9.8%;
+  bottom: 52%;
+  width: 1.9%;
   height: 1.6%;
   border-radius: 50% 50% 18% 18%;
   background: linear-gradient(180deg, #6B4226 0%, #3E2414 100%);
