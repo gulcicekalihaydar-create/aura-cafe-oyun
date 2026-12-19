@@ -661,52 +661,6 @@ html, body {
   box-shadow: 2px 2px 0 var(--ink);
 }
 
-/* Açılan Çekmece Görseli */
-.fx-drawer-open {
-  position: absolute;
-  left: 4.5%;
-  bottom: 4.5%;
-  width: 17.5%;
-  height: 9.5%;
-  background: linear-gradient(180deg, #4A3222 0%, #6D4C34 38%, #A68466 100%);
-  border: 3px solid var(--ink);
-  border-radius: 4px 4px 8px 8px;
-  box-shadow: 0 6px 0 rgba(43, 33, 24, 0.45);
-  z-index: 12;
-  transform: translateY(-30%) scaleY(0.15);
-  transform-origin: top center;
-  opacity: 0;
-  transition: transform 0.34s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.25s ease;
-}
-
-.fx-drawer-open.open {
-  transform: translateY(14%) scaleY(1);
-  opacity: 1;
-}
-
-.fx-drawer-handle {
-  position: absolute;
-  bottom: 20%;
-  left: 50%;
-  transform: translateX(-50%);
-  width: 34%;
-  height: 7px;
-  border-radius: 999px;
-  background: #D6C3AE;
-  border: 2px solid var(--ink);
-}
-
-.fx-drawer-grounds {
-  position: absolute;
-  top: 10%;
-  left: 12%;
-  right: 12%;
-  height: 36%;
-  border-radius: 50% 50% 25% 25%;
-  background: #3B2314;
-  opacity: 0.7;
-}
-
 /* Orta: Cimbali + Aktif Fincan */
 .cimbali-zone {
   left: 32%;
@@ -754,9 +708,9 @@ html, body {
   z-index: 28;
 }
 
-/* Küçültülmüş ve damlama tepsisine tam oturan fincan konumları */
+/* Fincan konumları: espresso sola (portafiltre altına), Americano biraz sola */
 .active-cup-zone.at-espresso {
-  left: 41.2%;
+  left: 37.8%;
   bottom: 45.2%;
   width: 7.4%;
   height: 12.5%;
@@ -764,7 +718,7 @@ html, body {
 }
 
 .active-cup-zone.at-water {
-  left: 49.0%;
+  left: 46.2%;
   bottom: 44.5%;
   width: 7.4%;
   height: 12.5%;
@@ -960,24 +914,24 @@ html, body {
    ====================================== */
 .fx-ground {
   position: absolute;
-  width: 5px;
-  height: 5px;
+  width: 8px;
+  height: 8px;
   border-radius: 50%;
   background: #3E2414;
   border: 1px solid var(--ink);
   animation: groundFall 0.55s ease-in forwards;
 }
 
-/* Portafiltre dolarken yükselen öğütülmüş kahve tepesi */
+/* Küçültülmüş ve portafiltre sepetine ortalanmış kahve tepesi */
 .fx-pf-mound {
   position: absolute;
-  left: 8.6%;
-  bottom: 48.2%;
-  width: 4.8%;
-  height: 3.2%;
+  left: 9.6%;
+  bottom: 51.9%;
+  width: 2.1%;
+  height: 1.8%;
   border-radius: 50% 50% 18% 18%;
   background: linear-gradient(180deg, #6B4226 0%, #3E2414 100%);
-  border: 1.5px solid var(--ink);
+  border: 1.2px solid var(--ink);
   transform: scaleY(0);
   transform-origin: bottom center;
   transition: transform 1.6s linear;
@@ -1017,7 +971,7 @@ html, body {
   animation: dustRight 0.42s ease-out forwards;
 }
 
-/* Kahve / Su akışı — küçültülmüş fincanın tam ağzına hizalı */
+/* Kahve / Su akışı — fincan merkezlerine hizalı */
 .fx-stream-group {
   position: absolute;
   transform: translateX(-50%);
@@ -1028,13 +982,13 @@ html, body {
 }
 
 .fx-espresso {
-  left: 44.9%;
+  left: 41.5%;
   top: 41.2%;
   height: 4.5%;
 }
 
 .fx-water {
-  left: 52.7%;
+  left: 49.9%;
   top: 41.2%;
   height: 5.0%;
 }

@@ -276,7 +276,7 @@ function isBusy() {
 }
 
 /* =========================================================
-   EFEKT YARDIMCILARI (PARÇACIK, AKIŞ & ÇEKMECE)
+   EFEKT YARDIMCILARI (PARÇACIK & AKIŞ)
    ========================================================= */
 function ensureFxLayer() {
   let layer = $("fx-layer");
@@ -301,13 +301,13 @@ function clearFx() {
   if (layer) layer.innerHTML = "";
 }
 
-function spawnGroundsBurst(leftPct = 10.6, topPct = 40.5) {
+function spawnGroundsBurst(leftPct = 8.9, topPct = 41.5) {
   const layer = ensureFxLayer();
   for (let i = 0; i < 4; i++) {
     const dot = document.createElement("div");
     dot.className = "fx-ground";
-    dot.style.left = `${leftPct + (Math.random() - 0.5) * 2.2}%`;
-    dot.style.top = `${topPct + (Math.random() - 0.5) * 1.4}%`;
+    dot.style.left = `${leftPct + (Math.random() - 0.5) * 1.8}%`;
+    dot.style.top = `${topPct + (Math.random() - 0.5) * 1.2}%`;
     dot.style.animationDuration = `${0.4 + Math.random() * 0.16}s`;
     layer.appendChild(dot);
     setTimeout(() => dot.remove(), 600);
@@ -316,13 +316,14 @@ function spawnGroundsBurst(leftPct = 10.6, topPct = 40.5) {
 
 function spawnBeansBurst(leftPct = 13.8, topPct = 15.5) {
   const layer = ensureFxLayer();
-  for (let i = 0; i < 3; i++) {
+  for (let i = 0; i < 7; i++) {
     const bean = document.createElement("div");
     bean.className = "fx-bean";
-    bean.style.left = `${leftPct + (Math.random() - 0.5) * 2.4}%`;
-    bean.style.top = `${topPct + (Math.random() - 0.5) * 1.0}%`;
+    bean.style.left = `${leftPct + (Math.random() - 0.5) * 3.4}%`;
+    bean.style.top = `${topPct + (Math.random() - 0.5) * 1.4}%`;
+    bean.style.animationDuration = `${0.42 + Math.random() * 0.22}s`;
     layer.appendChild(bean);
-    setTimeout(() => bean.remove(), 540);
+    setTimeout(() => bean.remove(), 680);
   }
 }
 
@@ -364,27 +365,6 @@ function spawnPopRing(leftPct, topPct) {
   setTimeout(() => ring.remove(), 450);
 }
 
-function showOpenDrawer() {
-  const layer = ensureFxLayer();
-  let drawer = $("fx-drawer-open");
-  if (!drawer) {
-    drawer = document.createElement("div");
-    drawer.id = "fx-drawer-open";
-    drawer.className = "fx-drawer-open";
-    drawer.innerHTML = `<div class="fx-drawer-grounds"></div><div class="fx-drawer-handle"></div>`;
-    layer.appendChild(drawer);
-  }
-  void drawer.offsetWidth;
-  drawer.classList.add("open");
-  return drawer;
-}
-
-function closeOpenDrawer(drawer) {
-  if (!drawer) return;
-  drawer.classList.remove("open");
-  setTimeout(() => drawer.remove(), 360);
-}
-
 function startStreamEffect(kind, token) {
   const layer = ensureFxLayer();
   const isEspresso = kind === "espresso";
@@ -402,15 +382,15 @@ function startStreamEffect(kind, token) {
     }
     const dot = document.createElement("div");
     dot.className = `fx-splash-dot ${kind}`;
-    dot.style.left = `${(isEspresso ? 44.9 : 52.7) + (Math.random() - 0.5) * 1.1}%`;
+    dot.style.left = `${(isEspresso ? 41.5 : 49.9) + (Math.random() - 0.5) * 1.1}%`;
     dot.style.top = `${(isEspresso ? 45.2 : 45.8) + Math.random() * 0.4}%`;
     layer.appendChild(dot);
     setTimeout(() => dot.remove(), 360);
 
     if (!isEspresso && Math.random() < 0.6) {
-      spawnSteamPuff(52.7, 44.5, 11);
+      spawnSteamPuff(49.9, 44.5, 11);
     } else if (isEspresso && Math.random() < 0.35) {
-      spawnSteamPuff(44.9, 44.2, 9);
+      spawnSteamPuff(41.5, 44.2, 9);
     }
   }, 130));
 
@@ -905,7 +885,7 @@ function refillBeans() {
         return;
       }
       spawnBeansBurst(13.6, 15.2);
-    }, 105));
+    }, 75));
   }, 260);
 
   setTimeout(() => {
@@ -922,7 +902,7 @@ function refillBeans() {
   }, 1180);
 }
 
-// Öğütücüden kahve çekilmesi — daha uzun dökülüp portafiltre yavaşça dolsun
+// Öğütücüden kahve çekilmesi — daha uzun dökülür, portafiltre sepeti dolumu
 function handleGrinderClick() {
   if (isBusy()) return;
   if (state.grinderBroken) {
@@ -964,10 +944,9 @@ function handleGrinderClick() {
       clearInterval(grindTimer);
       return;
     }
-    spawnGroundsBurst(10.8, 40.5);
+    spawnGroundsBurst(8.9, 41.5);
   }, 75));
 
-  // Yarıda portafiltre dolu görseline yumuşak geçiş
   setTimeout(() => {
     if (token !== state.animToken) return;
     $("portafilter-img").src = "img/portofiltre-ogutulmus.png";
@@ -1100,7 +1079,7 @@ function detachPortafilterToTamp(token, onDone) {
   }, 330);
 }
 
-// Posa dökme ve çekmece açılma animasyonu
+// Posa dökme animasyonu
 function handleKnockboxClick() {
   if (isBusy()) return;
   if (state.portafilter !== "kullanilmis") {
@@ -1112,45 +1091,32 @@ function handleKnockboxClick() {
   state.isAnimating = true;
   clearHighlights();
 
-  const drawer = showOpenDrawer();
   const pfZone = $("portafilter-zone");
+  pfZone.classList.remove("knocking");
+  void pfZone.offsetWidth;
+  pfZone.classList.add("knocking");
 
   setTimeout(() => {
-    if (token !== state.animToken) {
-      closeOpenDrawer(drawer);
-      return;
-    }
+    if (token !== state.animToken) return;
+    audio.knock();
+    spawnTampDust(11.5, 86.5);
+    spawnGroundsBurst(11.5, 84.5);
+  }, 340);
+
+  setTimeout(() => {
+    if (token !== state.animToken) return;
+    audio.knock();
+    spawnTampDust(11.5, 86.5);
+  }, 590);
+
+  setTimeout(() => {
+    if (token !== state.animToken) return;
     pfZone.classList.remove("knocking");
-    void pfZone.offsetWidth;
-    pfZone.classList.add("knocking");
-
-    setTimeout(() => {
-      if (token !== state.animToken) return;
-      audio.knock();
-      spawnTampDust(11.5, 86.5);
-      spawnGroundsBurst(11.5, 84.5);
-    }, 340);
-
-    setTimeout(() => {
-      if (token !== state.animToken) return;
-      audio.knock();
-      spawnTampDust(11.5, 86.5);
-    }, 590);
-
-    setTimeout(() => {
-      if (token !== state.animToken) return;
-      pfZone.classList.remove("knocking");
-      closeOpenDrawer(drawer);
-
-      setTimeout(() => {
-        if (token !== state.animToken) return;
-        state.portafilter = "bos";
-        state.isAnimating = false;
-        showToast("Posa boşaltıldı! Portafiltre öğütücüye döndü.");
-        renderBar();
-      }, 280);
-    }, 880);
-  }, 240);
+    state.portafilter = "bos";
+    state.isAnimating = false;
+    showToast("Posa boşaltıldı! Portafiltre öğütücüye döndü.");
+    renderBar();
+  }, 880);
 }
 
 // Cimbali'den espresso dökülmesi + Americano sıcak su koyma
