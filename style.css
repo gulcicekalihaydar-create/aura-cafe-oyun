@@ -714,16 +714,16 @@ button {
 
 /* Fincan konumları: espresso sola (portafiltre altına), Americano biraz sola */
 .active-cup-zone.at-espresso {
-  left: 37.8%;
-  bottom: 45.2%;
+  left: 39.3%;
+  bottom: 48%;
   width: 7.4%;
   height: 12.5%;
   z-index: 13;
 }
 
 .active-cup-zone.at-water {
-  left: 46.2%;
-  bottom: 44.5%;
+  left: 47.3%;
+  bottom: 44.7%;
   width: 7.4%;
   height: 12.5%;
   z-index: 13;
@@ -988,15 +988,15 @@ button {
 }
 
 .fx-espresso {
-  left: 41.5%;
-  top: 41.2%;
-  height: 4.5%;
+  left: 43%;
+  top: 40%;
+  height: 5.2%;
 }
 
 .fx-water {
-  left: 49.9%;
+  left: 50.9%;
   top: 41.2%;
-  height: 5.0%;
+  height: 6.4%;
 }
 
 .fx-milk-stream {

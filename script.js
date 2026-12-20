@@ -279,7 +279,7 @@ function isBusy() {
 }
 
 /* =========================================================
-   EFEKT YARDIMCILARI (PARÇACIK & AKIŞ)
+   EFEKT YARDIMCILARI (GÜNCEL KOORDİNATLI PARÇACIK & AKIŞ)
    ========================================================= */
 function ensureFxLayer() {
   let layer = $("fx-layer");
@@ -304,7 +304,8 @@ function clearFx() {
   if (layer) layer.innerHTML = "";
 }
 
-function spawnGroundsBurst(leftPct = 8.9, topPct = 41.5) {
+// Varsayılan koordinat: .fx-pf-mound (left: 9.8%, width: 1.9%) yatay merkezi 10.75%
+function spawnGroundsBurst(leftPct = 10.75, topPct = 38) {
   const layer = ensureFxLayer();
   for (let i = 0; i < 4; i++) {
     const dot = document.createElement("div");
@@ -330,7 +331,8 @@ function spawnBeansBurst(leftPct = 13.8, topPct = 15.5) {
   }
 }
 
-function spawnTampDust(leftPct = 8.7, topPct = 76.5) {
+// Varsayılan koordinat: güncel .portafilter-zone.at-tamp (left: 2%) konumuna hizalı
+function spawnTampDust(leftPct = 9.55, topPct = 76.5) {
   const layer = ensureFxLayer();
   ["left", "right"].forEach((dir) => {
     for (let i = 0; i < 2; i++) {
@@ -368,6 +370,7 @@ function spawnPopRing(leftPct, topPct) {
   setTimeout(() => ring.remove(), 450);
 }
 
+// Güncel akış uçları: espresso (43, 40+5.2=45.2), su (50.9, 41.2+6.4=47.6)
 function startStreamEffect(kind, token) {
   const layer = ensureFxLayer();
   const isEspresso = kind === "espresso";
@@ -385,15 +388,15 @@ function startStreamEffect(kind, token) {
     }
     const dot = document.createElement("div");
     dot.className = `fx-splash-dot ${kind}`;
-    dot.style.left = `${(isEspresso ? 41.5 : 49.9) + (Math.random() - 0.5) * 1.1}%`;
-    dot.style.top = `${(isEspresso ? 45.2 : 45.8) + Math.random() * 0.4}%`;
+    dot.style.left = `${(isEspresso ? 43 : 50.9) + (Math.random() - 0.5) * 1.1}%`;
+    dot.style.top = `${(isEspresso ? 44.7 : 47.1) + Math.random() * 0.4}%`;
     layer.appendChild(dot);
     setTimeout(() => dot.remove(), 360);
 
     if (!isEspresso && Math.random() < 0.6) {
-      spawnSteamPuff(49.9, 44.5, 11);
+      spawnSteamPuff(50.9, 46.1, 11);
     } else if (isEspresso && Math.random() < 0.35) {
-      spawnSteamPuff(41.5, 44.2, 9);
+      spawnSteamPuff(43, 43.7, 9);
     }
   }, 130));
 
@@ -967,7 +970,7 @@ function handleGrinderClick() {
       clearInterval(grindTimer);
       return;
     }
-    spawnGroundsBurst(8.9, 41.5);
+    spawnGroundsBurst(10.75, 38);
   }, 75));
 
   setTimeout(() => {
@@ -985,7 +988,7 @@ function handleGrinderClick() {
 
     setTimeout(() => {
       if (token !== state.animToken) return;
-      spawnTampDust(8.5, 79);
+      spawnTampDust(9.35, 79);
       state.isAnimating = false;
       showToast("Kahve öğütüldü ve tamp yuvasına alındı!");
       renderBar();
@@ -1022,13 +1025,13 @@ function handleTemperClick() {
   setTimeout(() => {
     if (token !== state.animToken) return;
     audio.tamp();
-    spawnTampDust(8.7, 77.5);
+    spawnTampDust(9.55, 77.5);
   }, 350);
 
   setTimeout(() => {
     if (token !== state.animToken) return;
     audio.tamp();
-    spawnTampDust(8.7, 78);
+    spawnTampDust(9.55, 78);
   }, 760);
 
   setTimeout(() => {
