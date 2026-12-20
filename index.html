@@ -51,8 +51,9 @@
       <section id="scene-customer" class="scene active" aria-label="Müşteri tezgâhı">
         <img class="scene-bg" src="img/tezgah-musteri.jpg" alt="" fetchpriority="high" decoding="sync">
 
+        <div id="customer-step-guide" class="step-guide hidden">Kahveyi müşteriye uzat</div>
+
         <div id="customer-drop-zone" class="customer-drop-zone">
-          <span class="drop-label">BURAYA BIRAK</span>
           <img id="customer-img" src="img/musteri-ogrenci.png" alt="Müşteri" decoding="async">
         </div>
 
@@ -70,10 +71,9 @@
           </div>
         </div>
 
-        <div id="customer-counter-cup" class="counter-cup hidden" role="button" tabindex="0" aria-label="Hazırlanan kahveyi müşteriye sürükle">
+        <div id="customer-counter-cup" class="counter-cup hidden" role="button" tabindex="0" aria-label="Hazırlanan kahveyi müşteriye uzat">
           <img id="customer-cup-img" src="img/espresso.png" alt="Hazırlanan kahve" loading="lazy" decoding="async">
         </div>
-        <div id="customer-drag-hint" class="drag-hint hidden">Kahveyi müşteriye sürükle ↑</div>
       </section>
 
       <!-- SAHNE 2: BAR HAZIRLIK TEZGÂHI -->
@@ -86,7 +86,6 @@
         <!-- Sol Ekipmanlar -->
         <button id="grinder-zone" type="button" class="bar-item grinder-zone" aria-label="Kahve öğütücüsü">
           <img id="grinder-img" src="img/ogutucu-normal.png" alt="Kahve öğütücüsü" loading="lazy" decoding="async">
-          <span id="grinder-badge" class="item-badge hidden"></span>
         </button>
 
         <button id="coffee-bag-zone" type="button" class="bar-item coffee-bag-zone" aria-label="Kahve çekirdeği poşeti">
@@ -105,17 +104,11 @@
           <img id="portafilter-img" src="img/portofiltre-bos.png" alt="Portafiltre" loading="lazy" decoding="async">
         </button>
 
-        <button id="knockbox-zone" type="button" class="bar-item knockbox-zone" aria-label="Posa çekmecesi">
-          <span>BOŞALT</span>
-        </button>
+        <button id="knockbox-zone" type="button" class="bar-item knockbox-zone" aria-label="Posa çekmecesi"></button>
 
         <!-- Orta: Cimbali + Aktif Fincan -->
         <button id="cimbali-zone" type="button" class="bar-item cimbali-zone" aria-label="Cimbali espresso makinesi">
           <img id="cimbali-img" src="img/cimbali-normal.png" alt="Cimbali espresso makinesi" loading="lazy" decoding="async">
-          <span id="cimbali-badge" class="item-badge hidden"></span>
-          <div id="brew-progress-wrap" class="brew-progress hidden">
-            <div id="brew-progress-fill"></div>
-          </div>
         </button>
 
         <div id="active-cup-zone" class="bar-item active-cup-zone hidden" role="button" tabindex="0" aria-label="Hazırlanan fincan">
@@ -132,18 +125,16 @@
         </div>
 
         <button id="cup-shelf-espresso" type="button" class="cup-hotspot cup-es" data-cup="espresso" aria-label="Espresso fincanı seç">
-          <span>Espresso</span>
+          <span class="cup-label">Espresso</span>
         </button>
         <button id="cup-shelf-americano" type="button" class="cup-hotspot cup-am" data-cup="americano" aria-label="Americano kupası seç">
-          <span>Americano</span>
+          <span class="cup-label">Americano</span>
         </button>
         <button id="cup-shelf-latte" type="button" class="cup-hotspot cup-la" data-cup="latte" aria-label="Latte fincanı seç">
-          <span>Latte</span>
+          <span class="cup-label">Latte</span>
         </button>
 
-        <button id="serving-zone" type="button" class="serving-zone" aria-label="Servis alanı">
-          <span id="serving-label">SERVİS ALANI</span>
-        </button>
+        <button id="serving-zone" type="button" class="serving-zone" aria-label="Servis alanı"></button>
 
         <button id="btn-trash-cup" type="button" class="comic-btn danger trash-btn hidden">Fincanı Dök</button>
       </section>
@@ -156,7 +147,7 @@
           <ul class="mini-rules">
             <li>Doğru fincanı seç, öğüt, temple ve Cimbali'den espresso çek.</li>
             <li>Posa çekmecesini boşaltmadan yeni kahve öğütemezsin.</li>
-            <li>Latte Art'ta çizgilerden taşmadan %72+ izleme yakalarsan <strong>+₺20</strong> bonus alırsın.</li>
+            <li>Latte Art'ta izleme ve doğruluğa göre <strong>+₺8 / +₺15 / +₺25</strong> bonus alırsın.</li>
             <li>Müşteri sabır çubuğu yeşilken servis etmek maksimum bahşiş kazandırır.</li>
           </ul>
           <button id="btn-start" type="button" class="comic-btn primary large">BAŞLA</button>
@@ -170,10 +161,11 @@
           <h2 id="latte-modal-title">Latte Art</h2>
           <div class="latte-meta-row">
             <span id="latte-pattern-name" class="latte-pattern-pill">Desen: Kalp</span>
-            <div id="latte-live-stats" class="latte-live-stats">Hedef: %72+ izleme, sıfır taşma (+₺20)</div>
+            <div id="latte-live-stats" class="latte-live-stats">Altın (+₺25) • Başarılı (+₺15) • İdare Eder (+₺8)</div>
           </div>
           <canvas id="latte-canvas" width="320" height="320" aria-label="Latte art çizim alanı"></canvas>
           <div class="modal-actions">
+            <button id="btn-latte-undo" type="button" class="comic-btn secondary">Geri Al</button>
             <button id="btn-latte-clear" type="button" class="comic-btn secondary">Temizle</button>
             <button id="btn-latte-done" type="button" class="comic-btn primary">Tamamla</button>
           </div>

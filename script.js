@@ -1,9 +1,9 @@
 /* =========================================================
-   AURA CAFE - Oyun Motoru, Animasyonlar, Sürükle-Bırak ve Müzik
+   AURA CAFE — Oyun Motoru (Sade Arayüz & Düzeltilmiş Latte Art)
    ========================================================= */
 
-const SHIFT_DURATION = 300; // 5 dakika (300 saniye)
-const PATIENCE_DURATION = 65; // Müşteri başına 65 sn sabır
+const SHIFT_DURATION = 300; // 5 dakika
+const PATIENCE_DURATION = 65;
 const REPAIR_CLICKS_REQUIRED = 3;
 const REPAIR_COST = 10;
 
@@ -15,7 +15,7 @@ const MENU = {
     bos: "img/espresso-bos.png",
     espresso: "img/espresso.png",
     hazir: "img/espresso.png",
-    recipe: "Espresso fincanı → Öğüt → Temple → Cimbali'den çek → Çekmeceye boşalt → Çizgili alana koy."
+    recipe: "Espresso fincanı → Öğüt → Temple → Cimbali'den çek → Çekmeceye boşalt → Servis alanı."
   },
   americano: {
     key: "americano",
@@ -24,7 +24,7 @@ const MENU = {
     bos: "img/americano-bos.png",
     espresso: "img/americano-espresso.png",
     hazir: "img/americano-hazir.png",
-    recipe: "Americano kupası → Öğüt → Temple → Espresso çek → Çekmeceye boşalt → Cimbali'den sıcak su ekle → Çizgili alana koy."
+    recipe: "Americano kupası → Öğüt → Temple → Espresso çek → Çekmeceye boşalt → Sıcak su ekle → Servis alanı."
   },
   latte: {
     key: "latte",
@@ -33,7 +33,7 @@ const MENU = {
     bos: "img/latte-bos.png",
     espresso: "img/latte-espresso.png",
     hazir: "img/latte-hazir.png",
-    recipe: "Latte fincanı → Öğüt → Temple → Espresso çek → Çekmeceye boşalt → Süt → Cimbali'de sütü ısıt → Pitcher ile Latte Art çiz → Çizgili alana koy."
+    recipe: "Latte fincanı → Öğüt → Temple → Espresso çek → Çekmeceye boşalt → Süt → Cimbali'de ısıt → Latte Art → Servis alanı."
   }
 };
 
@@ -80,12 +80,14 @@ const CUSTOMERS = [
 ];
 
 /* =========================================================
-   WEB AUDIO: LO-FI KAFE MÜZİĞİ + SES EFEKTLERİ
+   WEB AUDIO: DENGELİ SES + MASTER VOLUME
    ========================================================= */
 class CafeAudio {
   constructor() {
     this.ctx = null;
+    this.masterGain = null;
     this.musicOn = true;
+    this.volume = 0.65;
     this.timer = null;
     this.step = 0;
   }
@@ -93,16 +95,28 @@ class CafeAudio {
   init() {
     if (!this.ctx) {
       const AC = window.AudioContext || window.webkitAudioContext;
-      if (AC) this.ctx = new AC();
+      if (AC) {
+        this.ctx = new AC();
+        this.masterGain = this.ctx.createGain();
+        this.masterGain.gain.value = this.musicOn ? this.volume : 0;
+        this.masterGain.connect(this.ctx.destination);
+      }
     }
     if (this.ctx && this.ctx.state === "suspended") {
       this.ctx.resume().catch(() => {});
     }
   }
 
+  setVolume(val01) {
+    this.volume = Math.max(0, Math.min(1, val01));
+    if (this.masterGain && this.ctx) {
+      this.masterGain.gain.setTargetAtTime(this.musicOn ? this.volume : 0, this.ctx.currentTime, 0.02);
+    }
+  }
+
   startMusic() {
     this.init();
-    if (!this.ctx || this.timer) return;
+    if (!this.ctx || !this.masterGain || this.timer) return;
     const chords = [
       [261.63, 329.63, 392.00, 493.88],
       [220.00, 261.63, 329.63, 392.00],
@@ -110,22 +124,22 @@ class CafeAudio {
       [196.00, 246.94, 293.66, 349.23]
     ];
     const playChord = () => {
-      if (!this.musicOn || !this.ctx) return;
+      if (!this.musicOn || !this.ctx || !this.masterGain) return;
       const now = this.ctx.currentTime;
       const chord = chords[this.step % chords.length];
       this.step++;
 
       const filter = this.ctx.createBiquadFilter();
       filter.type = "lowpass";
-      filter.frequency.value = 820;
+      filter.frequency.value = 760;
 
       const gain = this.ctx.createGain();
       gain.gain.setValueAtTime(0.0001, now);
-      gain.gain.linearRampToValueAtTime(0.042, now + 0.35);
+      gain.gain.linearRampToValueAtTime(0.048, now + 0.35);
       gain.gain.exponentialRampToValueAtTime(0.0008, now + 2.45);
 
       filter.connect(gain);
-      gain.connect(this.ctx.destination);
+      gain.connect(this.masterGain);
 
       chord.forEach((freq, i) => {
         const osc = this.ctx.createOscillator();
@@ -143,82 +157,97 @@ class CafeAudio {
 
   toggle() {
     this.musicOn = !this.musicOn;
+    if (this.masterGain && this.ctx) {
+      this.masterGain.gain.setTargetAtTime(this.musicOn ? this.volume : 0, this.ctx.currentTime, 0.02);
+    }
     if (this.musicOn) this.startMusic();
     return this.musicOn;
   }
 
-  tone(freq, dur = 0.14, type = "sine", vol = 0.08, endFreq = null) {
-    if (!this.musicOn || !this.ctx) return;
+  tone(freq, dur = 0.14, type = "sine", vol = 0.06, endFreq = null) {
+    if (!this.musicOn || !this.ctx || !this.masterGain) return;
     const now = this.ctx.currentTime;
     const osc = this.ctx.createOscillator();
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = "lowpass";
+    filter.frequency.value = 1800;
+
     const gain = this.ctx.createGain();
     osc.type = type;
     osc.frequency.setValueAtTime(freq, now);
     if (endFreq) osc.frequency.exponentialRampToValueAtTime(endFreq, now + dur);
+
     gain.gain.setValueAtTime(vol, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
-    osc.connect(gain);
-    gain.connect(this.ctx.destination);
+    gain.gain.exponentialRampToValueAtTime(0.0008, now + dur);
+
+    osc.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.masterGain);
     osc.start(now);
     osc.stop(now + dur + 0.02);
   }
 
-  click() { this.tone(520, 0.07, "triangle", 0.06, 400); }
-  grind() { this.tone(110, 1.55, "sawtooth", 0.045, 86); }
-  tamp() { this.tone(165, 0.12, "triangle", 0.11, 65); }
+  click() { this.tone(480, 0.06, "triangle", 0.042, 360); }
+  grind() { this.tone(110, 1.55, "sawtooth", 0.032, 86); }
+  tamp() { this.tone(160, 0.11, "triangle", 0.09, 65); }
   lock() {
-    this.tone(300, 0.06, "triangle", 0.1, 180);
-    setTimeout(() => this.tone(480, 0.09, "triangle", 0.09, 240), 65);
+    this.tone(290, 0.06, "triangle", 0.075, 180);
+    setTimeout(() => this.tone(460, 0.08, "triangle", 0.065, 240), 65);
   }
   unlock() {
-    this.tone(420, 0.06, "triangle", 0.08, 260);
-    setTimeout(() => this.tone(250, 0.08, "triangle", 0.07, 170), 65);
+    this.tone(410, 0.06, "triangle", 0.065, 260);
+    setTimeout(() => this.tone(245, 0.07, "triangle", 0.055, 170), 65);
   }
   knock() {
-    this.tone(135, 0.08, "triangle", 0.14, 55);
-    setTimeout(() => this.tone(125, 0.09, "triangle", 0.13, 50), 110);
+    this.tone(132, 0.08, "triangle", 0.11, 55);
+    setTimeout(() => this.tone(122, 0.09, "triangle", 0.1, 50), 110);
   }
-  brew() { this.tone(240, 0.65, "sine", 0.06, 360); }
-  water() { this.tone(420, 0.5, "sine", 0.045, 510); }
-  milk() { this.tone(360, 0.25, "sine", 0.06, 540); }
+  brew() { this.tone(240, 0.65, "sine", 0.045, 340); }
+  water() { this.tone(420, 0.48, "sine", 0.035, 500); }
+  milk() { this.tone(360, 0.24, "sine", 0.042, 520); }
   beans() {
     for (let i = 0; i < 4; i++) {
-      setTimeout(() => this.tone(280 + i * 40, 0.06, "triangle", 0.06, 180), i * 110);
+      setTimeout(() => this.tone(265 + i * 38, 0.055, "triangle", 0.045, 175), i * 105);
     }
   }
   steam() {
-    if (!this.musicOn || !this.ctx) return;
+    if (!this.musicOn || !this.ctx || !this.masterGain) return;
     const now = this.ctx.currentTime;
     const dur = 1.25;
     const bufferSize = Math.floor(this.ctx.sampleRate * dur);
     const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
     const data = buffer.getChannelData(0);
-    for (let i = 0; i < bufferSize; i++) {
-      data[i] = Math.random() * 2 - 1;
-    }
+    for (let i = 0; i < bufferSize; i++) data[i] = Math.random() * 2 - 1;
+
     const noise = this.ctx.createBufferSource();
     noise.buffer = buffer;
 
     const filter = this.ctx.createBiquadFilter();
     filter.type = "bandpass";
-    filter.frequency.setValueAtTime(1800, now);
-    filter.Q.value = 0.7;
+    filter.frequency.setValueAtTime(1650, now);
+    filter.Q.value = 0.85;
 
     const gain = this.ctx.createGain();
     gain.gain.setValueAtTime(0.001, now);
-    gain.gain.linearRampToValueAtTime(0.08, now + 0.12);
+    gain.gain.linearRampToValueAtTime(0.06, now + 0.14);
     gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
 
     noise.connect(filter);
     filter.connect(gain);
-    gain.connect(this.ctx.destination);
+    gain.connect(this.masterGain);
     noise.start(now);
     noise.stop(now + dur + 0.02);
   }
-  bell() { this.tone(880, 0.35, "sine", 0.08); setTimeout(() => this.tone(1320, 0.45, "sine", 0.07), 90); }
-  cash() { this.tone(660, 0.12, "triangle", 0.08); setTimeout(() => this.tone(990, 0.25, "triangle", 0.08), 100); }
-  warn() { this.tone(210, 0.22, "square", 0.05, 140); }
-  repair() { this.tone(420, 0.08, "square", 0.06, 620); }
+  bell() {
+    this.tone(820, 0.28, "sine", 0.048);
+    setTimeout(() => this.tone(1180, 0.34, "sine", 0.04), 85);
+  }
+  cash() {
+    this.tone(620, 0.1, "triangle", 0.055);
+    setTimeout(() => this.tone(930, 0.22, "triangle", 0.055), 95);
+  }
+  warn() { this.tone(240, 0.18, "triangle", 0.042, 165); }
+  repair() { this.tone(390, 0.075, "triangle", 0.05, 580); }
 }
 
 const audio = new CafeAudio();
@@ -258,6 +287,7 @@ const state = {
   animToken: 0,
 
   beansLeft: 2,
+  beansMax: 3,
   grinderBroken: false,
   grinderRepairClicks: 0,
   cimbaliBroken: false,
@@ -269,8 +299,10 @@ const state = {
 };
 
 let mainLoopId = null;
+let customerLeaveTimer = null;
 let toastTimer = null;
 let fxIntervals = [];
+const activeDragCleanups = new Set();
 
 const $ = (id) => document.getElementById(id);
 
@@ -278,8 +310,43 @@ function isBusy() {
   return state.isBrewing || state.isAnimating;
 }
 
+function cancelActiveDrags() {
+  Array.from(activeDragCleanups).forEach((cancel) => cancel());
+  activeDragCleanups.clear();
+}
+
 /* =========================================================
-   EFEKT YARDIMCILARI (GÜNCEL KOORDİNATLI PARÇACIK & AKIŞ)
+   SES KAYDIRICISI
+   ========================================================= */
+function ensureVolumeSlider() {
+  const btn = $("btn-music");
+  if (!btn || $("volume-slider")) return;
+  const slider = document.createElement("input");
+  slider.type = "range";
+  slider.id = "volume-slider";
+  slider.className = "volume-slider";
+  slider.min = "0";
+  slider.max = "100";
+  slider.value = String(Math.round(audio.volume * 100));
+  slider.title = "Ses Seviyesi";
+  slider.setAttribute("aria-label", "Ses seviyesi");
+  slider.addEventListener("input", () => {
+    const val = Number(slider.value) / 100;
+    audio.setVolume(val);
+    if (val === 0 && audio.musicOn) {
+      audio.musicOn = false;
+      btn.textContent = "🔇";
+    } else if (val > 0 && !audio.musicOn) {
+      audio.musicOn = true;
+      btn.textContent = "🎵";
+      audio.startMusic();
+    }
+  });
+  btn.insertAdjacentElement("afterend", slider);
+}
+
+/* =========================================================
+   EFEKT YARDIMCILARI
    ========================================================= */
 function ensureFxLayer() {
   let layer = $("fx-layer");
@@ -304,60 +371,60 @@ function clearFx() {
   if (layer) layer.innerHTML = "";
 }
 
-// Varsayılan koordinat: .fx-pf-mound (left: 9.8%, width: 1.9%) yatay merkezi 10.75%
-function spawnGroundsBurst(leftPct = 10.75, topPct = 38) {
-  const layer = ensureFxLayer();
-  for (let i = 0; i < 4; i++) {
-    const dot = document.createElement("div");
-    dot.className = "fx-ground";
-    dot.style.left = `${leftPct + (Math.random() - 0.5) * 1.8}%`;
-    dot.style.top = `${topPct + (Math.random() - 0.5) * 1.2}%`;
-    dot.style.animationDuration = `${0.4 + Math.random() * 0.16}s`;
-    layer.appendChild(dot);
-    setTimeout(() => dot.remove(), 600);
-  }
-}
-
-function spawnBeansBurst(leftPct = 13.8, topPct = 15.5) {
+function spawnGroundsBurst(leftPct = 10.75, topPct = 38.2) {
   const layer = ensureFxLayer();
   for (let i = 0; i < 7; i++) {
-    const bean = document.createElement("div");
-    bean.className = "fx-bean";
-    bean.style.left = `${leftPct + (Math.random() - 0.5) * 3.4}%`;
-    bean.style.top = `${topPct + (Math.random() - 0.5) * 1.4}%`;
-    bean.style.animationDuration = `${0.42 + Math.random() * 0.22}s`;
-    layer.appendChild(bean);
-    setTimeout(() => bean.remove(), 680);
+    const dot = document.createElement("div");
+    dot.className = "fx-ground";
+    dot.style.left = `${leftPct + (Math.random() - 0.5) * 1.9}%`;
+    dot.style.top = `${topPct + (Math.random() - 0.5) * 1.4}%`;
+    dot.style.setProperty("--gx", `${(Math.random() - 0.5) * 16}px`);
+    dot.style.animationDuration = `${0.42 + Math.random() * 0.18}s`;
+    layer.appendChild(dot);
+    setTimeout(() => dot.remove(), 650);
   }
 }
 
-// Varsayılan koordinat: güncel .portafilter-zone.at-tamp (left: 2%) konumuna hizalı
+function spawnBeansBurst(leftPct = 13.5, topPct = 16.8) {
+  const layer = ensureFxLayer();
+  for (let i = 0; i < 10; i++) {
+    const bean = document.createElement("div");
+    bean.className = "fx-bean";
+    bean.style.left = `${leftPct + (Math.random() - 0.5) * 2.2}%`;
+    bean.style.top = `${topPct + (Math.random() - 0.5) * 1.4}%`;
+    bean.style.setProperty("--bx", `${-4 - Math.random() * 14}px`);
+    bean.style.animationDuration = `${0.46 + Math.random() * 0.22}s`;
+    layer.appendChild(bean);
+    setTimeout(() => bean.remove(), 740);
+  }
+}
+
 function spawnTampDust(leftPct = 9.55, topPct = 76.5) {
   const layer = ensureFxLayer();
   ["left", "right"].forEach((dir) => {
-    for (let i = 0; i < 2; i++) {
+    for (let i = 0; i < 3; i++) {
       const puff = document.createElement("div");
       puff.className = `fx-dust ${dir}`;
-      puff.style.left = `${leftPct + (Math.random() - 0.5) * 1.8}%`;
+      puff.style.left = `${leftPct + (Math.random() - 0.5) * 2.0}%`;
       puff.style.top = `${topPct + (Math.random() - 0.5) * 1.5}%`;
       layer.appendChild(puff);
-      setTimeout(() => puff.remove(), 460);
+      setTimeout(() => puff.remove(), 480);
     }
   });
 }
 
-function spawnSteamPuff(leftPct, topPct, sizePx = 18) {
+function spawnSteamPuff(leftPct, topPct, sizePx = 22) {
   const layer = ensureFxLayer();
   const puff = document.createElement("div");
   puff.className = "fx-steam";
-  puff.style.left = `${leftPct + (Math.random() - 0.5) * 2.2}%`;
-  puff.style.top = `${topPct + (Math.random() - 0.5) * 1.2}%`;
-  const s = sizePx + Math.random() * 10;
+  puff.style.left = `${leftPct + (Math.random() - 0.5) * 2.6}%`;
+  puff.style.top = `${topPct + (Math.random() - 0.5) * 1.4}%`;
+  const s = sizePx + Math.random() * 14;
   puff.style.width = `${s}px`;
   puff.style.height = `${s}px`;
-  puff.style.setProperty("--drift", `${(Math.random() - 0.5) * 24}px`);
+  puff.style.setProperty("--drift", `${(Math.random() - 0.5) * 32}px`);
   layer.appendChild(puff);
-  setTimeout(() => puff.remove(), 1000);
+  setTimeout(() => puff.remove(), 1180);
 }
 
 function spawnPopRing(leftPct, topPct) {
@@ -367,10 +434,9 @@ function spawnPopRing(leftPct, topPct) {
   ring.style.left = `${leftPct}%`;
   ring.style.top = `${topPct}%`;
   layer.appendChild(ring);
-  setTimeout(() => ring.remove(), 450);
+  setTimeout(() => ring.remove(), 460);
 }
 
-// Güncel akış uçları: espresso (43, 40+5.2=45.2), su (50.9, 41.2+6.4=47.6)
 function startStreamEffect(kind, token) {
   const layer = ensureFxLayer();
   const isEspresso = kind === "espresso";
@@ -388,17 +454,17 @@ function startStreamEffect(kind, token) {
     }
     const dot = document.createElement("div");
     dot.className = `fx-splash-dot ${kind}`;
-    dot.style.left = `${(isEspresso ? 43 : 50.9) + (Math.random() - 0.5) * 1.1}%`;
-    dot.style.top = `${(isEspresso ? 44.7 : 47.1) + Math.random() * 0.4}%`;
+    dot.style.left = `${(isEspresso ? 43 : 50.9) + (Math.random() - 0.5) * 1.4}%`;
+    dot.style.top = `${(isEspresso ? 44.7 : 45.5) + Math.random() * 0.4}%`;
     layer.appendChild(dot);
-    setTimeout(() => dot.remove(), 360);
+    setTimeout(() => dot.remove(), 380);
 
-    if (!isEspresso && Math.random() < 0.6) {
-      spawnSteamPuff(50.9, 46.1, 11);
-    } else if (isEspresso && Math.random() < 0.35) {
-      spawnSteamPuff(43, 43.7, 9);
+    if (!isEspresso) {
+      spawnSteamPuff(50.9, 44.5, 16);
+    } else if (Math.random() < 0.45) {
+      spawnSteamPuff(43, 43.7, 13);
     }
-  }, 130));
+  }, 115));
 
   return () => {
     clearInterval(fxTimer);
@@ -434,6 +500,11 @@ function moveCupTo(target, token, onDone) {
 /* =========================================================
    YARDIMCI FONKSİYONLAR
    ========================================================= */
+function hideToast() {
+  clearTimeout(toastTimer);
+  $("toast").classList.add("hidden");
+}
+
 function showToast(msg, ms = 2200) {
   const el = $("toast");
   el.textContent = msg;
@@ -457,6 +528,11 @@ function toggleRecipeNote(forceOpen = null) {
 function syncStepGuideVisibility() {
   const recipeOpen = !$("recipe-note").classList.contains("hidden");
   $("step-guide").classList.toggle("hidden", recipeOpen);
+  const custGuide = $("customer-step-guide");
+  if (custGuide) {
+    const showCustGuide = Boolean(state.readyCupForCustomer) && !state.paymentOpen && !recipeOpen;
+    custGuide.classList.toggle("hidden", !showCustGuide);
+  }
 }
 
 function formatTime(sec) {
@@ -478,7 +554,7 @@ function updateHUD() {
   $("hud-cash").textContent = state.cash;
   $("hud-served").textContent = state.served;
 
-  if (state.currentCustomer && !state.shiftEnding) {
+  if (state.currentCustomer && state.running) {
     $("hud-order-group").classList.remove("hidden");
     $("hud-order-text").textContent = MENU[state.orderKey].name.toUpperCase();
   } else {
@@ -502,6 +578,20 @@ function startGame() {
   audio.startMusic();
   audio.click();
   ensureFxLayer();
+  ensureVolumeSlider();
+  hideToast();
+
+  clearTimeout(customerLeaveTimer);
+  customerLeaveTimer = null;
+  cancelActiveDrags();
+
+  // Fincan görsellerini önceden belleğe al (eski görselin anlık görünmesini önler)
+  Object.values(MENU)
+    .flatMap((m) => [m.bos, m.espresso, m.hazir])
+    .forEach((src) => {
+      const img = new Image();
+      img.src = src;
+    });
 
   Object.assign(state, {
     running: true,
@@ -526,6 +616,7 @@ function startGame() {
   });
 
   $("start-overlay").classList.add("hidden");
+  $("latte-overlay").classList.add("hidden");
   $("end-overlay").classList.add("hidden");
   $("payment-overlay").classList.add("hidden");
   $("hud-bar").classList.remove("hidden");
@@ -553,10 +644,13 @@ function tick() {
     if (state.patience === 0) {
       audio.warn();
       state.patiencePaused = true;
-      showToast("Müşteri sabırsızlanıp dükkândan ayrıldı!", 2500);
+      showToast("Müşteri sabırsızlanıp ayrıldı!", 2500);
       resetBarStation();
       switchScene("customer");
-      setTimeout(() => {
+      clearTimeout(customerLeaveTimer);
+      customerLeaveTimer = setTimeout(() => {
+        customerLeaveTimer = null;
+        if (!state.running) return;
         if (state.shiftEnding) endShift();
         else spawnCustomer();
       }, 900);
@@ -567,10 +661,15 @@ function tick() {
 }
 
 function spawnCustomer() {
+  clearTimeout(customerLeaveTimer);
+  customerLeaveTimer = null;
+
   if (state.shiftEnding) {
     endShift();
     return;
   }
+
+  hideToast();
 
   const cust = CUSTOMERS[state.customerIndex % CUSTOMERS.length];
   const orderKeys = ["espresso", "americano", "latte"];
@@ -584,12 +683,6 @@ function spawnCustomer() {
   state.orderAccepted = false;
   state.patience = PATIENCE_DURATION;
   state.patiencePaused = false;
-  state.readyCupForCustomer = null;
-  state.readyCupType = null;
-  state.latteArtBonus = 0;
-  state.latteArtDataUrl = null;
-  state.latteArtMeta = null;
-  syncCupArtOverlays();
   toggleRecipeNote(false);
 
   if (state.served >= 2 && !state.cimbaliBroken && !state.grinderBroken) {
@@ -608,14 +701,14 @@ function spawnCustomer() {
   const custImg = $("customer-img");
   custImg.src = cust.img;
   custImg.className = `customer-${cust.id}`;
+  void custImg.offsetWidth;
+  custImg.classList.add("customer-enter");
+
   $("customer-name").textContent = cust.name;
   $("order-chip").textContent = MENU[orderKey].name.toUpperCase();
   $("customer-dialogue").textContent = cust.orders[orderKey];
   $("speech-bubble").classList.remove("hidden");
   $("order-actions").classList.remove("hidden");
-  $("customer-counter-cup").classList.add("hidden");
-  $("customer-drag-hint").classList.add("hidden");
-  $("customer-drop-zone").classList.remove("drop-active", "drop-hover");
 
   switchScene("customer");
   updateHUD();
@@ -632,11 +725,18 @@ function acceptOrder() {
 
 function resetBarStation() {
   state.animToken++;
+  cancelActiveDrags();
   clearFx();
+
+  $("latte-overlay").classList.add("hidden");
+  isDrawingLatte = false;
+  lastLattePt = null;
 
   state.cupType = null;
   state.cupStage = null;
   state.cupAt = "counter";
+  state.readyCupForCustomer = null;
+  state.readyCupType = null;
   state.portafilter = "bos";
   state.pitcherFull = false;
   state.milkSteamed = false;
@@ -648,11 +748,32 @@ function resetBarStation() {
   state.isBrewing = false;
   state.isAnimating = false;
 
-  $("grinder-zone").classList.remove("grinding");
+  const custCup = $("customer-counter-cup");
+  custCup.classList.add("hidden");
+  custCup.classList.remove("dragging");
+  custCup.style.left = "";
+  custCup.style.top = "";
+  custCup.style.bottom = "";
+  $("customer-drop-zone").classList.remove("drop-hover");
+
+  $("grinder-zone").classList.remove("grinding", "drop-hover");
   $("temper-zone").classList.remove("tamping");
-  $("cimbali-zone").classList.remove("working");
-  $("coffee-bag-zone").classList.remove("pouring-beans");
+  $("cimbali-zone").classList.remove("working", "drop-hover");
+  $("serving-zone").classList.remove("drop-hover");
+
+  const bagZone = $("coffee-bag-zone");
+  bagZone.classList.remove("pouring-beans", "dragging");
+  bagZone.style.left = "";
+  bagZone.style.top = "";
+  bagZone.style.bottom = "";
+
   $("milk-box-zone").classList.remove("pouring-milk");
+
+  const pitcherZone = $("pitcher-zone");
+  pitcherZone.classList.remove("dragging");
+  pitcherZone.style.left = "";
+  pitcherZone.style.top = "";
+  pitcherZone.style.bottom = "";
 
   const pfZone = $("portafilter-zone");
   pfZone.classList.remove("attaching", "locking", "unlocking", "detaching", "knocking");
@@ -662,8 +783,13 @@ function resetBarStation() {
   pfZone.style.height = "";
   pfZone.style.transform = "";
 
+  $("active-cup-img").removeAttribute("src");
+
   const cupZone = $("active-cup-zone");
-  cupZone.classList.remove("no-transition", "cup-flying", "cup-land", "at-espresso", "at-water");
+  cupZone.classList.remove(
+    "no-transition", "cup-flying", "cup-land", "at-espresso", "at-water",
+    "cup-is-espresso", "cup-is-americano", "cup-is-latte", "dragging"
+  );
   cupZone.style.left = "";
   cupZone.style.bottom = "";
   cupZone.style.top = "";
@@ -671,52 +797,33 @@ function resetBarStation() {
   cupZone.style.height = "";
   cupZone.style.transform = "";
 
-  $("brew-progress-wrap").classList.add("hidden");
-  $("brew-progress-fill").style.width = "0%";
   renderBar();
 }
 
 /* =========================================================
-   BAR HAZIRLIK EKRANI GÖRÜNÜM & ADIM REHBERİ
+   BAR GÖRÜNÜMÜ (YALNIZCA ÜSTTEKİ BEYAZ KUTU YÖNLENDİRİR)
    ========================================================= */
-function clearHighlights() {
-  document.querySelectorAll(".highlight").forEach((el) => el.classList.remove("highlight"));
-}
-
 function renderBar() {
-  clearHighlights();
-
-  const busy = isBusy();
-
   const gImg = $("grinder-img");
-  const gBadge = $("grinder-badge");
+  const showBeansEmptyWarning =
+    state.beansLeft <= 0 &&
+    state.portafilter === "bos" &&
+    (!state.cupType || state.cupStage === "bos");
+
   if (state.grinderBroken) {
     gImg.src = "img/ogutucu-ariza.png";
-    gBadge.textContent = `TAMİR ${state.grinderRepairClicks}/${REPAIR_CLICKS_REQUIRED}`;
-    gBadge.classList.remove("hidden");
-    if (!busy) $("grinder-zone").classList.add("highlight");
-  } else if (state.beansLeft <= 0) {
+  } else if (showBeansEmptyWarning) {
     gImg.src = "img/ogutucu-az-uyari.png";
-    gBadge.textContent = "ÇEKİRDEK EKLE!";
-    gBadge.classList.remove("hidden");
-    if (!busy) $("coffee-bag-zone").classList.add("highlight");
   } else {
     gImg.src = "img/ogutucu-normal.png";
-    gBadge.classList.add("hidden");
   }
 
   const isLockedInCimbali = state.portafilter === "templenmis";
-
   const cImg = $("cimbali-img");
-  const cBadge = $("cimbali-badge");
   if (state.cimbaliBroken) {
     cImg.src = isLockedInCimbali ? "img/cimbali-ariza-takili.png" : "img/cimbali-ariza.png";
-    cBadge.textContent = `TAMİR ${state.cimbaliRepairClicks}/${REPAIR_CLICKS_REQUIRED}`;
-    cBadge.classList.remove("hidden");
-    if (!busy) $("cimbali-zone").classList.add("highlight");
   } else {
     cImg.src = isLockedInCimbali ? "img/cimbali-normal-takili.png" : "img/cimbali-normal.png";
-    cBadge.classList.add("hidden");
   }
 
   const pfZone = $("portafilter-zone");
@@ -741,20 +848,20 @@ function renderBar() {
   }
   pfZone.classList.toggle("used", state.portafilter === "kullanilmis");
 
-  const knockboxZone = $("knockbox-zone");
   const needsKnock = state.portafilter === "kullanilmis";
-  knockboxZone.classList.toggle("active", needsKnock);
-  if (!busy && needsKnock) knockboxZone.classList.add("highlight");
+  $("knockbox-zone").classList.toggle("active", needsKnock);
 
   const pitcherZone = $("pitcher-zone");
   $("pitcher-img").src = state.pitcherFull ? "img/pitcher-dolu.png" : "img/pitcher-bos.png";
   pitcherZone.classList.toggle("steaming", state.isSteaming);
-  pitcherZone.classList.toggle("steamed", state.pitcherFull && state.milkSteamed);
 
   const cupZone = $("active-cup-zone");
   const trashBtn = $("btn-trash-cup");
+  cupZone.classList.remove("cup-is-espresso", "cup-is-americano", "cup-is-latte");
+
   if (state.cupType && state.cupStage) {
     cupZone.classList.remove("hidden");
+    cupZone.classList.add(`cup-is-${state.cupType}`);
     cupZone.classList.toggle("at-espresso", state.cupAt === "espresso");
     cupZone.classList.toggle("at-water", state.cupAt === "water");
     $("active-cup-img").src =
@@ -770,70 +877,56 @@ function renderBar() {
     trashBtn.classList.add("hidden");
   }
 
-  const serveZone = $("serving-zone");
-  const isCupReady = state.cupStage === "hazir" && !needsKnock && !busy;
-  serveZone.classList.toggle("ready", isCupReady);
-  $("serving-label").textContent = isCupReady ? "BURAYA KOY (MÜŞTERİYE GEÇ)" : "SERVİS ALANI";
+  const nextRepairCost = Math.min(state.cash, REPAIR_COST);
+  const repairLabel = nextRepairCost > 0 ? `-₺${nextRepairCost}` : "ücretsiz";
 
   const guide = $("step-guide");
   if (state.grinderBroken) {
-    guide.textContent = "Öğütücü arızalı! Tıklayarak tamir et (-₺10)";
+    guide.textContent = `Öğütücüyü tamir et (${state.grinderRepairClicks}/${REPAIR_CLICKS_REQUIRED}, ${repairLabel})`;
   } else if (state.cimbaliBroken) {
-    guide.textContent = "Cimbali arızalı! Tıklayarak tamir et (-₺10)";
+    guide.textContent = `Cimbali'yi tamir et (${state.cimbaliRepairClicks}/${REPAIR_CLICKS_REQUIRED}, ${repairLabel})`;
   } else if (state.isSteaming) {
-    guide.textContent = "Süt ısıtılıyor ve köpürtülüyor...";
+    guide.textContent = "Süt köpürtülüyor...";
   } else if (needsKnock) {
-    guide.textContent = "Tamp tezgâhındaki çekmeceye dokunup portafiltreyi boşalt";
+    guide.textContent = "Çekmeceye dokun, posayı boşalt";
   } else if (!state.cupType) {
-    guide.textContent = `Adım 1: Sağ üstten ${MENU[state.orderKey].name} fincanı seç`;
-    if (!busy) $(`cup-shelf-${state.orderKey}`).classList.add("highlight");
+    guide.textContent = `${MENU[state.orderKey].name} fincanı seç`;
   } else if (state.cupStage === "bos") {
-    if (state.beansLeft <= 0 && state.portafilter === "bos") {
-      guide.textContent = "Çekirdek azaldı! Kahve poşetini öğütücüye sürükle veya tıkla";
+    if (showBeansEmptyWarning) {
+      guide.textContent = "Kahve poşetiyle çekirdek ekle";
     } else if (state.portafilter === "bos") {
-      guide.textContent = "Adım 2: Öğütücüye veya portafiltreye tıkla (kahve öğüt)";
-      if (!busy) $("grinder-zone").classList.add("highlight");
+      guide.textContent = "Öğütücüde kahve öğüt";
     } else if (state.portafilter === "ogutulmus") {
-      guide.textContent = "Adım 3: Temper'a tıkla (kahveyi sıkıştır)";
-      if (!busy) $("temper-zone").classList.add("highlight");
+      guide.textContent = "Temper ile sıkıştır";
     } else {
-      guide.textContent = "Adım 4: Cimbali makinesine tıkla (espresso çek)";
-      if (!busy) $("cimbali-zone").classList.add("highlight");
+      guide.textContent = "Cimbali'den espresso çek";
     }
   } else if (state.cupStage === "espresso") {
     if (state.cupType === "americano") {
-      guide.textContent = "Adım 5: Cimbali'ye tekrar tıkla (sıcak su ekle)";
-      if (!busy) $("cimbali-zone").classList.add("highlight");
+      guide.textContent = "Cimbali'den sıcak su ekle";
     } else if (state.cupType === "latte") {
       if (!state.pitcherFull) {
-        guide.textContent = "Adım 5: Süt kutusuna tıkla (pitcher doldur)";
-        if (!busy) $("milk-box-zone").classList.add("highlight");
+        guide.textContent = "Süt kutusuyla pitcher'ı doldur";
       } else if (!state.milkSteamed) {
-        guide.textContent = "Adım 6: Pitcher'ı Cimbali'ye sürükle veya Cimbali'ye tıkla (sütü ısıt)";
-        if (!busy) {
-          $("pitcher-zone").classList.add("highlight");
-          $("cimbali-zone").classList.add("highlight");
-        }
+        guide.textContent = "Pitcher'ı Cimbali'ye getir (ısıt)";
       } else {
-        guide.textContent = "Adım 7: Pitcher'a tıkla (köpürt & Latte Art çiz)";
-        if (!busy) $("pitcher-zone").classList.add("highlight");
+        guide.textContent = "Pitcher ile Latte Art çiz";
       }
     }
   } else if (state.cupStage === "hazir") {
-    guide.textContent = "Hazır! Fincanı sağ alttaki çizgili alana sürükle veya tıkla";
-    if (!busy) $("active-cup-zone").classList.add("highlight");
+    guide.textContent = "Fincanı servis alanına bırak";
   }
 
   syncStepGuideVisibility();
 }
 
 /* =========================================================
-   BAR ETKİLEŞİMLERİ (ANİMASYONLU)
+   BAR ETKİLEŞİMLERİ
    ========================================================= */
 function selectCup(type) {
   if (isBusy()) return;
   if (state.cupStage && state.cupStage !== "bos") {
-    showToast("Önce bu fincanı servis et veya 'Fincanı Dök'e bas!");
+    showToast("Önce bu fincanı servis et veya dök!");
     return;
   }
   audio.click();
@@ -853,10 +946,9 @@ function selectCup(type) {
   state.latteArtMeta = null;
   syncCupArtOverlays();
   $("active-cup-img").src = MENU[type].bos;
-  clearHighlights();
 
-  cupZone.classList.remove("hidden", "at-espresso", "at-water", "cup-land");
-  cupZone.classList.add("no-transition", "cup-flying");
+  cupZone.classList.remove("hidden", "at-espresso", "at-water", "cup-land", "cup-is-espresso", "cup-is-americano", "cup-is-latte");
+  cupZone.classList.add("no-transition", "cup-flying", `cup-is-${type}`);
   cupZone.style.left = `${((shelfRect.left - stageRect.left) / stageRect.width) * 100}%`;
   cupZone.style.bottom = `${((stageRect.bottom - shelfRect.bottom) / stageRect.height) * 100}%`;
   cupZone.style.width = `${(shelfRect.width / stageRect.width) * 100}%`;
@@ -884,9 +976,13 @@ function selectCup(type) {
   }, 470);
 }
 
-// Kahve çekirdeği dökme animasyonu
 function refillBeans() {
   if (isBusy()) return;
+  if (state.grinderBroken) {
+    audio.warn();
+    showToast("Önce öğütücüyü tamir et!");
+    return;
+  }
   if (state.beansLeft > 0) {
     showToast("Öğütücüde hâlâ çekirdek var.");
     return;
@@ -894,7 +990,6 @@ function refillBeans() {
 
   const token = state.animToken;
   state.isAnimating = true;
-  clearHighlights();
 
   const bag = $("coffee-bag-zone");
   bag.classList.remove("pouring-beans");
@@ -910,25 +1005,24 @@ function refillBeans() {
         clearInterval(beansTimer);
         return;
       }
-      spawnBeansBurst(13.6, 15.2);
-    }, 75));
-  }, 260);
+      spawnBeansBurst(13.5, 16.8);
+    }, 70));
+  }, 240);
 
   setTimeout(() => {
     if (beansTimer) clearInterval(beansTimer);
-  }, 880);
+  }, 900);
 
   setTimeout(() => {
     if (token !== state.animToken) return;
     bag.classList.remove("pouring-beans");
-    state.beansLeft = 3;
+    state.beansLeft = state.beansMax;
     state.isAnimating = false;
-    showToast("Çekirdek dolduruldu!");
+    showToast("Çekirdek haznesi dolduruldu!");
     renderBar();
   }, 1180);
 }
 
-// Öğütücüden kahve çekilmesi
 function handleGrinderClick() {
   if (isBusy()) return;
   if (state.grinderBroken) {
@@ -937,23 +1031,19 @@ function handleGrinderClick() {
   }
   if (state.portafilter === "kullanilmis") {
     audio.warn();
-    showToast("Önce tamp tezgâhındaki çekmeceye dokunup portafiltreyi boşalt!");
+    showToast("Önce posayı çekmeceye boşalt!");
     return;
   }
   if (state.beansLeft <= 0) {
-    showToast("Önce kahve poşetini öğütücüye sürükle veya tıkla!");
     audio.warn();
+    showToast("Çekirdek bitti! Poşeti öğütücüye dök.");
     return;
   }
-  if (state.portafilter !== "bos") {
-    showToast("Portafiltre zaten dolu! Temper'a tıkla.");
-    return;
-  }
+  if (state.portafilter !== "bos") return;
 
   const token = state.animToken;
   state.isAnimating = true;
   state.beansLeft--;
-  clearHighlights();
   audio.grind();
 
   const grinder = $("grinder-zone");
@@ -970,8 +1060,8 @@ function handleGrinderClick() {
       clearInterval(grindTimer);
       return;
     }
-    spawnGroundsBurst(10.75, 38);
-  }, 75));
+    spawnGroundsBurst(10.75, 38.2);
+  }, 65));
 
   setTimeout(() => {
     if (token !== state.animToken) return;
@@ -990,32 +1080,23 @@ function handleGrinderClick() {
       if (token !== state.animToken) return;
       spawnTampDust(9.35, 79);
       state.isAnimating = false;
-      showToast("Kahve öğütüldü ve tamp yuvasına alındı!");
       renderBar();
     }, 430);
   }, 1800);
 }
 
-// Templenme + Portafiltreyi Cimbali'ye takma + Fincanı Cimbali'ye koyma
 function handleTemperClick() {
   if (isBusy()) return;
   if (state.portafilter === "kullanilmis") {
     audio.warn();
-    showToast("Kullanılmış posa var! Önce çekmeceye dokunup boşalt.");
+    showToast("Önce posayı boşalt!");
     return;
   }
-  if (state.portafilter === "bos") {
-    showToast("Önce portafiltreye kahve öğüt!");
-    return;
-  }
-  if (state.portafilter === "templenmis") {
-    showToast("Kahve zaten templendi, Cimbali'ye tıkla!");
-    return;
-  }
+  if (state.portafilter === "bos") return;
+  if (state.portafilter === "templenmis") return;
 
   const token = state.animToken;
   state.isAnimating = true;
-  clearHighlights();
 
   const temper = $("temper-zone");
   temper.classList.remove("tamping");
@@ -1026,13 +1107,13 @@ function handleTemperClick() {
     if (token !== state.animToken) return;
     audio.tamp();
     spawnTampDust(9.55, 77.5);
-  }, 350);
+  }, 360);
 
   setTimeout(() => {
     if (token !== state.animToken) return;
     audio.tamp();
     spawnTampDust(9.55, 78);
-  }, 760);
+  }, 750);
 
   setTimeout(() => {
     if (token !== state.animToken) return;
@@ -1067,20 +1148,17 @@ function attachPortafilterToCimbali(token) {
           if (token !== state.animToken) return;
           moveCupTo("espresso", token, () => {
             state.isAnimating = false;
-            showToast("Portafiltre takıldı ve fincan hazır! Cimbali'ye tıkla.");
             renderBar();
           });
         }, 160);
       } else {
         state.isAnimating = false;
-        showToast("Kahve sıkıştırıldı ve Cimbali'ye takıldı!");
         renderBar();
       }
     }, 330);
   }, 700);
 }
 
-// Portafiltreyi Cimbali'den çekip tamp istasyonuna koyma animasyonu
 function detachPortafilterToTamp(token, onDone) {
   const pfZone = $("portafilter-zone");
   const cImg = $("cimbali-img");
@@ -1105,17 +1183,12 @@ function detachPortafilterToTamp(token, onDone) {
   }, 330);
 }
 
-// Posa dökme animasyonu
 function handleKnockboxClick() {
   if (isBusy()) return;
-  if (state.portafilter !== "kullanilmis") {
-    showToast("Portafiltrede boşaltılacak posa yok.");
-    return;
-  }
+  if (state.portafilter !== "kullanilmis") return;
 
   const token = state.animToken;
   state.isAnimating = true;
-  clearHighlights();
 
   const pfZone = $("portafilter-zone");
   pfZone.classList.remove("knocking");
@@ -1126,7 +1199,7 @@ function handleKnockboxClick() {
     if (token !== state.animToken) return;
     audio.knock();
     spawnTampDust(11.5, 86.5);
-    spawnGroundsBurst(11.5, 84.5);
+    spawnGroundsBurst(11.5, 83.5);
   }, 340);
 
   setTimeout(() => {
@@ -1140,12 +1213,10 @@ function handleKnockboxClick() {
     pfZone.classList.remove("knocking");
     state.portafilter = "bos";
     state.isAnimating = false;
-    showToast("Posa boşaltıldı! Portafiltre öğütücüye döndü.");
     renderBar();
   }, 880);
 }
 
-// Cimbali'den espresso dökülmesi + Americano sıcak su koyma
 function handleCimbaliClick() {
   if (isBusy()) return;
   if (state.cimbaliBroken) {
@@ -1154,19 +1225,17 @@ function handleCimbaliClick() {
   }
   if (state.portafilter === "kullanilmis") {
     audio.warn();
-    showToast("Önce tamp tezgâhındaki çekmeceye dokunup portafiltreyi boşalt!");
+    showToast("Önce posayı çekmeceye boşalt!");
     return;
   }
   if (!state.cupType) {
-    showToast("Önce sağ üstten fincan seç!");
+    showToast("Önce fincan seç!");
     return;
   }
 
-  // Americano sıcak su akışı
   if (state.cupType === "americano" && state.cupStage === "espresso") {
     const token = state.animToken;
     state.isAnimating = true;
-    clearHighlights();
 
     moveCupTo("water", token, () => {
       audio.water();
@@ -1187,7 +1256,6 @@ function handleCimbaliClick() {
           moveCupTo("counter", token, () => {
             state.isAnimating = false;
             audio.bell();
-            showToast("Americano hazır! Çizgili alana koy.");
             renderBar();
           });
         }, 280);
@@ -1196,10 +1264,9 @@ function handleCimbaliClick() {
     return;
   }
 
-  // Latte süt ısıtma kısayolu
   if (state.cupType === "latte" && state.cupStage === "espresso") {
     if (!state.pitcherFull) {
-      showToast("Önce süt kutusuna tıkla ve pitcher'ı doldur!");
+      showToast("Önce süt kutusuyla pitcher'ı doldur!");
       return;
     }
     if (!state.milkSteamed) {
@@ -1208,8 +1275,11 @@ function handleCimbaliClick() {
     }
   }
 
-  if (state.cupStage !== "bos") {
-    showToast("Bu fincan için Cimbali işlemi tamamlandı.");
+  if (state.cupStage !== "bos") return;
+
+  if (state.grinderBroken && state.portafilter === "bos") {
+    audio.warn();
+    showToast("Önce öğütücüyü tamir et!");
     return;
   }
 
@@ -1218,10 +1288,8 @@ function handleCimbaliClick() {
     return;
   }
 
-  // Espresso çekimi + sonrasında fincanın ve portafiltrenin geri dönmesi
   const token = state.animToken;
   state.isAnimating = true;
-  clearHighlights();
 
   moveCupTo("espresso", token, () => {
     audio.brew();
@@ -1244,7 +1312,6 @@ function handleCimbaliClick() {
           detachPortafilterToTamp(token, () => {
             state.isAnimating = false;
             audio.bell();
-            showToast("Espresso çekildi! Çekmeceye dokunup portafiltreyi boşalt.");
             renderBar();
           });
         });
@@ -1253,22 +1320,12 @@ function handleCimbaliClick() {
   });
 }
 
+// Düz ilerleme çubuğu olmadan yalnızca işlem süresini bekler
 function runProgress(duration, onDone) {
   const token = state.animToken;
   state.isBrewing = true;
-  const wrap = $("brew-progress-wrap");
-  const fill = $("brew-progress-fill");
-  wrap.classList.remove("hidden");
-  fill.style.transition = "none";
-  fill.style.width = "0%";
-  requestAnimationFrame(() => {
-    fill.style.transition = `width ${duration}ms linear`;
-    fill.style.width = "100%";
-  });
   setTimeout(() => {
     state.isBrewing = false;
-    wrap.classList.add("hidden");
-    fill.style.width = "0%";
     if (token !== state.animToken) return;
     onDone();
   }, duration + 40);
@@ -1281,18 +1338,20 @@ function repairMachine(which) {
     if (state.grinderRepairClicks >= REPAIR_CLICKS_REQUIRED) {
       state.grinderBroken = false;
       state.grinderRepairClicks = 0;
-      applyRepairCost();
+      const cost = applyRepairCost();
+      const costText = cost > 0 ? `(-₺${cost})` : "(Ücretsiz)";
       spawnPopRing(13.5, 36);
-      showToast("Öğütücü tamir edildi!");
+      showToast(`Öğütücü tamir edildi ${costText}`);
     }
   } else {
     state.cimbaliRepairClicks++;
     if (state.cimbaliRepairClicks >= REPAIR_CLICKS_REQUIRED) {
       state.cimbaliBroken = false;
       state.cimbaliRepairClicks = 0;
-      applyRepairCost();
+      const cost = applyRepairCost();
+      const costText = cost > 0 ? `(-₺${cost})` : "(Ücretsiz)";
       spawnPopRing(47.5, 39);
-      showToast("Cimbali tamir edildi!");
+      showToast(`Cimbali tamir edildi ${costText}`);
     }
   }
   renderBar();
@@ -1303,24 +1362,20 @@ function applyRepairCost() {
   state.cash -= cost;
   state.repairSpent += cost;
   updateHUD();
+  return cost;
 }
 
-// Süt boşaltma animasyonu
 function handleMilkClick() {
   if (isBusy()) return;
   if (state.portafilter === "kullanilmis") {
     audio.warn();
-    showToast("Önce tamp tezgâhındaki çekmeceye dokunup portafiltreyi boşalt!");
+    showToast("Önce posayı çekmeceye boşalt!");
     return;
   }
-  if (state.pitcherFull) {
-    showToast(state.milkSteamed ? "Pitcher zaten sıcak süt dolu!" : "Pitcher dolu! Şimdi Cimbali'de sütü ısıt.");
-    return;
-  }
+  if (state.pitcherFull) return;
 
   const token = state.animToken;
   state.isAnimating = true;
-  clearHighlights();
 
   const milkBox = $("milk-box-zone");
   milkBox.classList.remove("pouring-milk");
@@ -1335,7 +1390,7 @@ function handleMilkClick() {
     streamEl = document.createElement("div");
     streamEl.className = "fx-milk-stream";
     layer.appendChild(streamEl);
-  }, 280);
+  }, 260);
 
   setTimeout(() => {
     if (streamEl) {
@@ -1346,18 +1401,16 @@ function handleMilkClick() {
     state.pitcherFull = true;
     state.milkSteamed = false;
     $("pitcher-img").src = "img/pitcher-dolu.png";
-  }, 880);
+  }, 1500);
 
   setTimeout(() => {
     if (token !== state.animToken) return;
     milkBox.classList.remove("pouring-milk");
     state.isAnimating = false;
-    showToast("Pitcher soğuk süt ile dolduruldu! Şimdi Cimbali'de ısıt.");
     renderBar();
-  }, 1180);
+  }, 1930);
 }
 
-// Latte süt ısıtma ve köpürtme animasyonu
 function handleSteamMilk() {
   if (isBusy()) return;
   if (state.cimbaliBroken) {
@@ -1366,17 +1419,10 @@ function handleSteamMilk() {
   }
   if (state.portafilter === "kullanilmis") {
     audio.warn();
-    showToast("Önce tamp tezgâhındaki çekmeceye dokunup portafiltreyi boşalt!");
+    showToast("Önce posayı çekmeceye boşalt!");
     return;
   }
-  if (!state.pitcherFull) {
-    showToast("Önce süt kutusuna tıklayıp pitcher'ı doldur!");
-    return;
-  }
-  if (state.milkSteamed) {
-    showToast("Süt zaten ısındı! Pitcher'a tıklayıp Latte Art çiz.");
-    return;
-  }
+  if (!state.pitcherFull || state.milkSteamed) return;
   if (state.cupType !== "latte" || state.cupStage !== "espresso") {
     showToast("Önce Latte fincanına espresso çek!");
     return;
@@ -1385,6 +1431,7 @@ function handleSteamMilk() {
   const token = state.animToken;
   state.isAnimating = true;
   state.isSteaming = true;
+  hideToast();
   renderBar();
 
   setTimeout(() => {
@@ -1396,11 +1443,9 @@ function handleSteamMilk() {
         clearInterval(steamTimer);
         return;
       }
-      spawnSteamPuff(51.8, 46.2, 16);
-      if (Math.random() < 0.65) {
-        spawnSteamPuff(53.4, 48.0, 12);
-      }
-    }, 135));
+      spawnSteamPuff(51.8, 43.2, 22);
+      spawnSteamPuff(53.2, 44.5, 17);
+    }, 85));
 
     runProgress(1250, () => {
       clearInterval(steamTimer);
@@ -1411,28 +1456,27 @@ function handleSteamMilk() {
 
       setTimeout(() => {
         if (token !== state.animToken) return;
-        spawnSteamPuff(65.5, 49.5, 13);
+        spawnSteamPuff(63.2, 46.5, 19);
         setTimeout(() => {
-          if (token === state.animToken) spawnSteamPuff(66.2, 48.5, 11);
-        }, 190);
+          if (token === state.animToken) spawnSteamPuff(64.2, 45.5, 16);
+        }, 180);
         state.isAnimating = false;
         audio.bell();
-        showToast("Süt ısındı! Pitcher'a tıklayıp Latte Art çiz.");
         renderBar();
       }, 420);
     });
-  }, 360);
+  }, 340);
 }
 
 function handlePitcherClick() {
   if (isBusy()) return;
   if (state.portafilter === "kullanilmis") {
     audio.warn();
-    showToast("Önce tamp tezgâhındaki çekmeceye dokunup portafiltreyi boşalt!");
+    showToast("Önce posayı çekmeceye boşalt!");
     return;
   }
   if (!state.pitcherFull) {
-    showToast("Önce süt kutusuna tıklayıp pitcher'ı doldur!");
+    showToast("Önce süt kutusuyla pitcher'ı doldur!");
     return;
   }
   if (state.cupType !== "latte" || state.cupStage !== "espresso") {
@@ -1440,7 +1484,7 @@ function handlePitcherClick() {
     return;
   }
   if (!state.milkSteamed) {
-    showToast("Önce pitcher'ı Cimbali'ye sürükle veya Cimbali'ye tıkla (sütü ısıt)!");
+    showToast("Önce pitcher'ı Cimbali'ye getirip sütü ısıt!");
     return;
   }
   audio.milk();
@@ -1448,7 +1492,7 @@ function handlePitcherClick() {
 }
 
 /* =========================================================
-   LATTE ART ÇİZİM (4 DESEN, KATI HASSASİYET & KAYIT)
+   LATTE ART (TEMİZ REHBER, SIKI PUANLAMA, TESLİMDE KAYIT)
    ========================================================= */
 const latteCanvas = $("latte-canvas");
 const lctx = latteCanvas.getContext("2d");
@@ -1456,21 +1500,22 @@ const lctx = latteCanvas.getContext("2d");
 const ART_SIZE = 320;
 const ART_STORAGE_KEY = "auraCafe_latteArtGallery";
 const ART_RULES = {
-  brushWidth: 11,
-  coverageDist: 16,   // Şablon noktasının çizilmiş sayılması için max mesafe (px)
-  softOutDist: 18,    // Bu mesafeyi aşan her nokta "sapma" sayılır
-  hardFailDist: 26,   // Bu mesafeyi aşmak bonusu ANINDA iptal eder
-  maxOutsidePoints: 6,
-  maxOutsideRatio: 0.06,
-  minCoverage: 0.72,
-  minDrawnPoints: 18
+  brushRadius: 8.5,
+  coverageDist: 11,
+  softOutDist: 15,
+  minDrawnPoints: 24
 };
 
-// Şeffaf ayrı çizim katmanı: kaydedilen görselde rehber çizgiler yer almaz
 const strokeCanvas = document.createElement("canvas");
 strokeCanvas.width = ART_SIZE;
 strokeCanvas.height = ART_SIZE;
 const sctx = strokeCanvas.getContext("2d");
+
+// Kesişen rehber şeritlerinin üst üste binip leke yapmaması için ayrı katman
+const guideCanvas = document.createElement("canvas");
+guideCanvas.width = ART_SIZE;
+guideCanvas.height = ART_SIZE;
+const gctx = guideCanvas.getContext("2d");
 
 function sampleQuadratic(p0, p1, p2, steps = 26) {
   const pts = [];
@@ -1512,38 +1557,47 @@ const LATTE_PATTERNS = [
     id: "heart",
     name: "Kalp",
     buildStrokes: () => [
-      sampleCubic({ x: 160, y: 128 }, { x: 122, y: 78 }, { x: 76, y: 124 }, { x: 160, y: 218 }),
-      sampleCubic({ x: 160, y: 128 }, { x: 198, y: 78 }, { x: 244, y: 124 }, { x: 160, y: 218 })
+      sampleCubic({ x: 160, y: 120 }, { x: 112, y: 74 }, { x: 70, y: 130 }, { x: 160, y: 228 }),
+      sampleCubic({ x: 160, y: 120 }, { x: 208, y: 74 }, { x: 250, y: 130 }, { x: 160, y: 228 }),
+      sampleCubic({ x: 160, y: 142 }, { x: 130, y: 112 }, { x: 108, y: 144 }, { x: 160, y: 196 }, 24),
+      sampleCubic({ x: 160, y: 142 }, { x: 190, y: 112 }, { x: 212, y: 144 }, { x: 160, y: 196 }, 24)
     ]
   },
   {
     id: "tulip",
     name: "Lale",
     buildStrokes: () => [
-      sampleQuadratic({ x: 96, y: 178 }, { x: 160, y: 238 }, { x: 224, y: 178 }),
-      sampleQuadratic({ x: 108, y: 144 }, { x: 160, y: 196 }, { x: 212, y: 144 }),
-      sampleCubic({ x: 160, y: 118 }, { x: 136, y: 100 }, { x: 124, y: 128 }, { x: 160, y: 152 }, 20),
-      sampleCubic({ x: 160, y: 118 }, { x: 184, y: 100 }, { x: 196, y: 128 }, { x: 160, y: 152 }, 20),
-      sampleLine({ x: 160, y: 102 }, { x: 160, y: 226 }, 22)
+      sampleQuadratic({ x: 92, y: 186 }, { x: 160, y: 244 }, { x: 228, y: 186 }),
+      sampleQuadratic({ x: 102, y: 152 }, { x: 160, y: 204 }, { x: 218, y: 152 }),
+      sampleQuadratic({ x: 118, y: 124 }, { x: 160, y: 168 }, { x: 202, y: 124 }),
+      sampleCubic({ x: 160, y: 110 }, { x: 136, y: 92 }, { x: 126, y: 122 }, { x: 160, y: 144 }, 20),
+      sampleCubic({ x: 160, y: 110 }, { x: 184, y: 92 }, { x: 194, y: 122 }, { x: 160, y: 144 }, 20),
+      sampleLine({ x: 160, y: 94 }, { x: 160, y: 232 }, 22)
     ]
   },
   {
     id: "rosetta",
     name: "Rosetta",
     buildStrokes: () => [
-      sampleQuadratic({ x: 98, y: 196 }, { x: 160, y: 238 }, { x: 222, y: 196 }),
-      sampleQuadratic({ x: 108, y: 164 }, { x: 160, y: 200 }, { x: 212, y: 164 }),
-      sampleQuadratic({ x: 120, y: 134 }, { x: 160, y: 164 }, { x: 200, y: 134 }),
-      sampleLine({ x: 160, y: 98 }, { x: 160, y: 228 }, 24)
+      sampleQuadratic({ x: 90, y: 200 }, { x: 160, y: 246 }, { x: 230, y: 200 }),
+      sampleCubic({ x: 96, y: 180 }, { x: 126, y: 198 }, { x: 142, y: 202 }, { x: 160, y: 194 }, 18),
+      sampleCubic({ x: 224, y: 180 }, { x: 194, y: 198 }, { x: 178, y: 202 }, { x: 160, y: 194 }, 18),
+      sampleCubic({ x: 106, y: 154 }, { x: 132, y: 172 }, { x: 146, y: 174 }, { x: 160, y: 168 }, 18),
+      sampleCubic({ x: 214, y: 154 }, { x: 188, y: 172 }, { x: 174, y: 174 }, { x: 160, y: 168 }, 18),
+      sampleQuadratic({ x: 120, y: 130 }, { x: 160, y: 158 }, { x: 200, y: 130 }),
+      sampleQuadratic({ x: 134, y: 108 }, { x: 160, y: 130 }, { x: 186, y: 108 }),
+      sampleQuadratic({ x: 160, y: 90 }, { x: 154, y: 160 }, { x: 162, y: 236 }, 24)
     ]
   },
   {
     id: "swan",
     name: "Kuğu",
     buildStrokes: () => [
-      sampleQuadratic({ x: 92, y: 182 }, { x: 160, y: 238 }, { x: 222, y: 174 }),
-      sampleQuadratic({ x: 98, y: 178 }, { x: 148, y: 144 }, { x: 194, y: 174 }),
-      sampleCubic({ x: 194, y: 174 }, { x: 228, y: 150 }, { x: 216, y: 94 }, { x: 164, y: 108 }, 34)
+      sampleQuadratic({ x: 94, y: 180 }, { x: 160, y: 242 }, { x: 222, y: 176 }),
+      sampleCubic({ x: 98, y: 178 }, { x: 128, y: 140 }, { x: 168, y: 152 }, { x: 198, y: 174 }, 26),
+      sampleQuadratic({ x: 108, y: 154 }, { x: 144, y: 168 }, { x: 182, y: 184 }),
+      sampleCubic({ x: 198, y: 174 }, { x: 228, y: 138 }, { x: 208, y: 88 }, { x: 164, y: 104 }, 34),
+      sampleLine({ x: 164, y: 104 }, { x: 144, y: 112 }, 10)
     ]
   }
 ];
@@ -1557,20 +1611,43 @@ let isDrawingLatte = false;
 let lastLattePt = null;
 let drawnPointsCount = 0;
 let outsidePointsCount = 0;
-let hardFailTriggered = false;
-let warningPlayed = false;
+let artHistory = [];
 
-function ensureLatteModalUI() {
-  const modal = latteCanvas.closest(".latte-modal") || latteCanvas.parentElement;
-  if (!$("latte-pattern-name")) {
-    const meta = document.createElement("div");
-    meta.className = "latte-meta-row";
-    meta.innerHTML = `
-      <span id="latte-pattern-name" class="latte-pattern-pill">Desen: Kalp</span>
-      <div id="latte-live-stats" class="latte-live-stats">Hedef: %72+ izleme, sıfır taşma (+₺20)</div>
-    `;
-    modal.insertBefore(meta, latteCanvas);
-  }
+function rebuildGuideCanvas() {
+  gctx.clearRect(0, 0, ART_SIZE, ART_SIZE);
+  gctx.save();
+  gctx.lineCap = "round";
+  gctx.lineJoin = "round";
+  gctx.strokeStyle = "#FAF3E8";
+  gctx.lineWidth = ART_RULES.softOutDist * 1.6;
+  guideStrokes.forEach((pts) => {
+    gctx.beginPath();
+    pts.forEach((p, idx) => (idx === 0 ? gctx.moveTo(p.x, p.y) : gctx.lineTo(p.x, p.y)));
+    gctx.stroke();
+  });
+  gctx.restore();
+}
+
+function pushArtSnapshot() {
+  if (artHistory.length >= 25) artHistory.shift();
+  artHistory.push({
+    image: sctx.getImageData(0, 0, ART_SIZE, ART_SIZE),
+    hitGuide: new Uint8Array(hitGuide),
+    drawnPointsCount,
+    outsidePointsCount
+  });
+}
+
+function undoLastLatteStroke() {
+  if (artHistory.length === 0) return;
+  audio.click();
+  const snap = artHistory.pop();
+  sctx.putImageData(snap.image, 0, 0);
+  hitGuide = snap.hitGuide;
+  drawnPointsCount = snap.drawnPointsCount;
+  outsidePointsCount = snap.outsidePointsCount;
+  renderLatteCanvasFrame();
+  updateLatteLiveUI();
 }
 
 function ensureCupArtOverlay(containerEl, id) {
@@ -1619,7 +1696,7 @@ function saveLatteArtToGallery(entry) {
     list.unshift(entry);
     localStorage.setItem(ART_STORAGE_KEY, JSON.stringify(list.slice(0, 12)));
   } catch {
-    // Gizli sekme veya kota sınırı varsa sessizce geç
+    // Kota / gizli sekme
   }
 }
 
@@ -1632,17 +1709,39 @@ function pickLattePattern() {
 
 function computeLatteStats() {
   let covered = 0;
-  for (let i = 0; i < hitGuide.length; i++) {
-    if (hitGuide[i]) covered++;
-  }
+  for (let i = 0; i < hitGuide.length; i++) if (hitGuide[i]) covered++;
   const coverage = hitGuide.length > 0 ? covered / hitGuide.length : 0;
   const accuracy = drawnPointsCount > 0 ? Math.max(0, 1 - outsidePointsCount / drawnPointsCount) : 1;
-  const failed =
-    hardFailTriggered ||
-    outsidePointsCount >= ART_RULES.maxOutsidePoints ||
-    (drawnPointsCount >= 10 && accuracy < 1 - ART_RULES.maxOutsideRatio);
-  const passed = !failed && drawnPointsCount >= ART_RULES.minDrawnPoints && coverage >= ART_RULES.minCoverage;
-  return { coverage, accuracy, outsideCount: outsidePointsCount, failed, passed };
+
+  let bonus = 0;
+  let tier = "Geliştirilmeli";
+  let tierClass = "failed";
+
+  if (drawnPointsCount >= ART_RULES.minDrawnPoints) {
+    if (coverage >= 0.85 && accuracy >= 0.86) {
+      bonus = 25;
+      tier = "Altın";
+      tierClass = "tier-gold";
+    } else if (coverage >= 0.68 && accuracy >= 0.65) {
+      bonus = 15;
+      tier = "Başarılı";
+      tierClass = "tier-mid";
+    } else if (coverage >= 0.50 && accuracy >= 0.45) {
+      bonus = 8;
+      tier = "İdare Eder";
+      tierClass = "tier-low";
+    }
+  }
+
+  return {
+    coverage,
+    accuracy,
+    bonus,
+    tier,
+    tierClass,
+    passed: bonus > 0,
+    failed: bonus === 0 && drawnPointsCount >= ART_RULES.minDrawnPoints
+  };
 }
 
 function updateLatteLiveUI() {
@@ -1653,28 +1752,21 @@ function updateLatteLiveUI() {
   const covPct = Math.round(stats.coverage * 100);
   const accPct = Math.round(stats.accuracy * 100);
 
+  el.classList.remove("tier-gold", "tier-mid", "tier-low", "failed");
   latteCanvas.classList.remove("art-ok", "art-failed");
-  el.classList.remove("ok", "failed");
 
   if (drawnPointsCount === 0) {
-    el.textContent = "Hedef: %72+ izleme, sıfır taşma (+₺20)";
+    el.textContent = "Altın (+₺25) • Başarılı (+₺15) • İdare Eder (+₺8)";
     return;
   }
 
-  if (stats.failed) {
-    latteCanvas.classList.add("art-failed");
-    el.classList.add("failed");
-    el.textContent = `Çizgiden taşma! Bonus iptal (İz: %${covPct} • Doğ: %${accPct})`;
-    if (!warningPlayed) {
-      warningPlayed = true;
-      audio.warn();
-    }
-  } else if (stats.passed) {
+  el.classList.add(stats.tierClass);
+  if (stats.bonus > 0) {
     latteCanvas.classList.add("art-ok");
-    el.classList.add("ok");
-    el.textContent = `Mükemmel! +₺20 hazır (İz: %${covPct} • Doğ: %${accPct})`;
+    el.textContent = `${stats.tier}! +₺${stats.bonus} (İz: %${covPct} • Doğ: %${accPct})`;
   } else {
-    el.textContent = `İzleme: %${covPct} • Doğruluk: %${accPct} (Hedef: %72)`;
+    if (stats.failed) latteCanvas.classList.add("art-failed");
+    el.textContent = `İzleme: %${covPct} • Doğruluk: %${accPct} (En az %50 izle)`;
   }
 }
 
@@ -1682,55 +1774,56 @@ function renderLatteCanvasFrame(lastErrorPt = null) {
   lctx.fillStyle = "#5C3D28";
   lctx.fillRect(0, 0, ART_SIZE, ART_SIZE);
 
-  // Kahve kreması yüzeyi
+  const cremaGrad = lctx.createRadialGradient(148, 140, 20, 160, 160, 142);
+  cremaGrad.addColorStop(0, "#8E5E3E");
+  cremaGrad.addColorStop(0.75, "#744A30");
+  cremaGrad.addColorStop(1, "#573620");
+
   lctx.beginPath();
   lctx.arc(160, 160, 138, 0, Math.PI * 2);
-  lctx.fillStyle = "#7D5236";
+  lctx.fillStyle = cremaGrad;
   lctx.fill();
   lctx.lineWidth = 4;
-  lctx.strokeStyle = "#3E2616";
+  lctx.strokeStyle = "#3B2314";
   lctx.stroke();
 
-  // Tolerans bandı + kesikli kılavuz çizgisi
+  lctx.save();
+  lctx.globalAlpha = 0.16;
+  lctx.drawImage(guideCanvas, 0, 0);
+  lctx.restore();
+
   lctx.save();
   lctx.lineCap = "round";
   lctx.lineJoin = "round";
+  lctx.setLineDash([6, 6]);
+  lctx.strokeStyle = "rgba(250, 243, 232, 0.72)";
+  lctx.lineWidth = 2;
   guideStrokes.forEach((pts) => {
     lctx.beginPath();
     pts.forEach((p, idx) => (idx === 0 ? lctx.moveTo(p.x, p.y) : lctx.lineTo(p.x, p.y)));
-    lctx.strokeStyle = "rgba(250, 243, 232, 0.14)";
-    lctx.lineWidth = ART_RULES.softOutDist * 1.45;
     lctx.stroke();
-
-    lctx.setLineDash([6, 6]);
-    lctx.strokeStyle = "rgba(250, 243, 232, 0.62)";
-    lctx.lineWidth = 2;
-    lctx.stroke();
-    lctx.setLineDash([]);
   });
+  lctx.setLineDash([]);
   lctx.restore();
 
-  // Başlangıç noktası işareti
   if (drawnPointsCount === 0 && guideStrokes[0]?.[0]) {
     const s = guideStrokes[0][0];
     lctx.beginPath();
-    lctx.arc(s.x, s.y, 7, 0, Math.PI * 2);
-    lctx.fillStyle = "#F59E0B";
+    lctx.arc(s.x, s.y, 7.5, 0, Math.PI * 2);
+    lctx.fillStyle = "#E8A23E";
     lctx.fill();
     lctx.lineWidth = 2;
     lctx.strokeStyle = "#2B2118";
     lctx.stroke();
   }
 
-  // Oyuncunun köpük çizimi
   lctx.drawImage(strokeCanvas, 0, 0);
 
-  // Taşma noktasında kırmızı halka uyarısı
   if (lastErrorPt) {
     lctx.beginPath();
-    lctx.arc(lastErrorPt.x, lastErrorPt.y, 12, 0, Math.PI * 2);
-    lctx.strokeStyle = "#E14B36";
-    lctx.lineWidth = 3;
+    lctx.arc(lastErrorPt.x, lastErrorPt.y, 11, 0, Math.PI * 2);
+    lctx.strokeStyle = "rgba(214, 92, 68, 0.78)";
+    lctx.lineWidth = 2.5;
     lctx.stroke();
   }
 }
@@ -1741,17 +1834,16 @@ function resetLatteCanvas(pickNew = false) {
   guideStrokes = currentPattern.buildStrokes();
   guidePoints = guideStrokes.flat();
   hitGuide = new Uint8Array(guidePoints.length);
+  artHistory = [];
+  rebuildGuideCanvas();
 
   isDrawingLatte = false;
   lastLattePt = null;
   drawnPointsCount = 0;
   outsidePointsCount = 0;
-  hardFailTriggered = false;
-  warningPlayed = false;
 
   sctx.clearRect(0, 0, ART_SIZE, ART_SIZE);
 
-  ensureLatteModalUI();
   const titleEl = $("latte-pattern-name");
   if (titleEl) titleEl.textContent = `Desen: ${currentPattern.name}`;
 
@@ -1779,9 +1871,7 @@ function canvasPos(e) {
 function nearestGuideDistance(x, y) {
   let minD = Infinity;
   for (let i = 0; i < guidePoints.length; i++) {
-    const dx = x - guidePoints[i].x;
-    const dy = y - guidePoints[i].y;
-    const d = Math.hypot(dx, dy);
+    const d = Math.hypot(x - guidePoints[i].x, y - guidePoints[i].y);
     if (d < minD) minD = d;
     if (d <= ART_RULES.coverageDist) hitGuide[i] = 1;
   }
@@ -1791,20 +1881,18 @@ function nearestGuideDistance(x, y) {
 function stampArtPoint(x, y) {
   drawnPointsCount++;
   const dist = nearestGuideDistance(x, y);
-  let errorPt = null;
+  const errorPt = dist > ART_RULES.softOutDist ? { x, y } : null;
+  if (errorPt) outsidePointsCount++;
 
-  if (dist > ART_RULES.hardFailDist) {
-    outsidePointsCount++;
-    hardFailTriggered = true;
-    errorPt = { x, y };
-  } else if (dist > ART_RULES.softOutDist) {
-    outsidePointsCount++;
-    errorPt = { x, y };
-  }
+  const r = ART_RULES.brushRadius;
+  const grad = sctx.createRadialGradient(x, y, r * 0.15, x, y, r);
+  grad.addColorStop(0, "rgba(255, 252, 245, 0.82)");
+  grad.addColorStop(0.55, "rgba(249, 237, 218, 0.48)");
+  grad.addColorStop(1, "rgba(244, 226, 198, 0)");
 
-  sctx.fillStyle = "#FAF3E8";
+  sctx.fillStyle = grad;
   sctx.beginPath();
-  sctx.arc(x, y, ART_RULES.brushWidth / 2, 0, Math.PI * 2);
+  sctx.arc(x, y, r, 0, Math.PI * 2);
   sctx.fill();
 
   return errorPt;
@@ -1813,6 +1901,7 @@ function stampArtPoint(x, y) {
 latteCanvas.addEventListener("pointerdown", (e) => {
   e.preventDefault();
   latteCanvas.setPointerCapture?.(e.pointerId);
+  pushArtSnapshot();
   isDrawingLatte = true;
   const p = canvasPos(e);
   lastLattePt = p;
@@ -1826,14 +1915,12 @@ latteCanvas.addEventListener("pointermove", (e) => {
   const p = canvasPos(e);
   const prev = lastLattePt || p;
   const segLen = Math.hypot(p.x - prev.x, p.y - prev.y);
-  const steps = Math.max(1, Math.ceil(segLen / 3));
+  const steps = Math.max(1, Math.ceil(segLen / 2.5));
 
   let lastErr = null;
   for (let i = 1; i <= steps; i++) {
     const t = i / steps;
-    const ix = prev.x + (p.x - prev.x) * t;
-    const iy = prev.y + (p.y - prev.y) * t;
-    const err = stampArtPoint(ix, iy);
+    const err = stampArtPoint(prev.x + (p.x - prev.x) * t, prev.y + (p.y - prev.y) * t);
     if (err) lastErr = err;
   }
 
@@ -1849,6 +1936,8 @@ const stopLatteDraw = () => {
 window.addEventListener("pointerup", stopLatteDraw);
 window.addEventListener("pointercancel", stopLatteDraw);
 
+$("btn-latte-undo").addEventListener("click", undoLastLatteStroke);
+
 $("btn-latte-clear").addEventListener("click", () => {
   audio.click();
   resetLatteCanvas(false);
@@ -1858,24 +1947,17 @@ $("btn-latte-done").addEventListener("click", () => {
   const stats = computeLatteStats();
   const hasDrawing = drawnPointsCount >= 10;
 
-  state.latteArtBonus = stats.passed ? 20 : 0;
+  state.latteArtBonus = stats.bonus;
   state.latteArtDataUrl = hasDrawing ? strokeCanvas.toDataURL("image/png") : null;
   state.latteArtMeta = {
     patternName: currentPattern.name,
     coverage: Math.round(stats.coverage * 100),
     accuracy: Math.round(stats.accuracy * 100),
-    bonus: state.latteArtBonus,
+    bonus: stats.bonus,
+    tier: stats.tier,
     passed: stats.passed,
-    failed: stats.failed,
     createdAt: Date.now()
   };
-
-  if (state.latteArtDataUrl) {
-    saveLatteArtToGallery({
-      ...state.latteArtMeta,
-      dataUrl: state.latteArtDataUrl
-    });
-  }
 
   state.pitcherFull = false;
   state.milkSteamed = false;
@@ -1887,30 +1969,26 @@ $("btn-latte-done").addEventListener("click", () => {
   pulseCupBounce();
   spawnPopRing(48.5, 76.5);
 
-  if (stats.passed) {
-    showToast(`${currentPattern.name} harika oldu! (+₺20 bonus)`);
-  } else if (stats.failed) {
-    showToast("Çizgilerden çıkıldığı için Latte Art bonusu iptal edildi.");
-  } else {
-    showToast("Desen eksik kaldı; Latte bonussuz tamamlandı.");
-  }
+  showToast(
+    stats.bonus > 0
+      ? `${currentPattern.name}: ${stats.tier} (+₺${stats.bonus})`
+      : "Latte bonussuz tamamlandı."
+  );
 });
 
 /* =========================================================
-   SERVİS ALANI -> MÜŞTERİ TEZGÂHI GEÇİŞİ
+   SERVİS ALANI -> MÜŞTERİ TEZGÂHI
    ========================================================= */
 function moveCupToCustomerCounter() {
   if (isBusy()) return;
-  if (state.cupStage !== "hazir") {
-    showToast("Önce içeceği tamamen hazırla!");
-    return;
-  }
+  if (state.cupStage !== "hazir") return;
   if (state.portafilter === "kullanilmis") {
     audio.warn();
-    showToast("Servis etmeden önce çekmeceye dokunup portafiltreyi boşalt!");
+    showToast("Önce posayı çekmeceye boşalt!");
     return;
   }
   audio.bell();
+  hideToast();
   toggleRecipeNote(false);
   state.readyCupForCustomer = MENU[state.cupType].hazir;
   state.readyCupType = state.cupType;
@@ -1926,26 +2004,23 @@ function moveCupToCustomerCounter() {
   cupEl.style.bottom = "";
   cupEl.style.top = "";
   cupEl.classList.remove("hidden");
-  $("customer-drag-hint").classList.remove("hidden");
-  $("customer-drop-zone").classList.add("drop-active");
-  $("customer-dialogue").textContent = "Harika kokuyor! Tezgâhtan bana doğru sürükler misin?";
+  $("customer-dialogue").textContent = "Harika kokuyor!";
 
   switchScene("customer");
 }
 
 /* =========================================================
-   ÖDEME DİYALOĞU
+   ÖDEME DİYALOĞU (TEK "ÖDEMEYİ AL" BUTONU)
    ========================================================= */
 function deliverCoffeeToCustomer() {
-  if (!state.readyCupForCustomer || state.paymentOpen) return;
+  if (!state.running || state.patience === 0 || !state.readyCupForCustomer || state.paymentOpen) return;
   audio.cash();
+  hideToast();
   state.patiencePaused = true;
   state.paymentOpen = true;
   toggleRecipeNote(false);
 
   $("customer-counter-cup").classList.add("hidden");
-  $("customer-drag-hint").classList.add("hidden");
-  $("customer-drop-zone").classList.remove("drop-active", "drop-hover");
 
   const correct = state.readyCupType === state.orderKey;
   const basePrice = MENU[state.orderKey].price;
@@ -1960,21 +2035,29 @@ function deliverCoffeeToCustomer() {
     tip = -Math.round(basePrice * 0.4);
     reaction = `Ama ben ${MENU[state.orderKey].name} istemiştim... Bu ${MENU[state.readyCupType].name} olmuş.`;
   } else if (ratio > 0.6) {
-    tierText = "Yüksek Sabır Bahşişi (Yeşil)";
+    tierText = "Yüksek Sabır Bahşişi";
     tip = 25;
     reaction = state.currentCustomer.happy;
   } else if (ratio > 0.25) {
-    tierText = "Standart Bahşiş (Turuncu)";
+    tierText = "Standart Bahşiş";
     tip = 10;
     reaction = state.currentCustomer.meh;
   } else {
-    tierText = "Geç Servis (Kırmızı)";
+    tierText = "Geç Servis";
     tip = 0;
     reaction = state.currentCustomer.angry;
   }
 
   const artBonus = correct ? state.latteArtBonus : 0;
   const total = Math.max(20, basePrice + tip + artBonus);
+
+  // Galeriye yalnızca gerçekten teslim edilen latte art kaydedilir
+  if (state.readyCupType === "latte" && state.latteArtDataUrl && state.latteArtMeta) {
+    saveLatteArtToGallery({
+      ...state.latteArtMeta,
+      dataUrl: state.latteArtDataUrl
+    });
+  }
 
   state.cash += total;
   state.served++;
@@ -1986,10 +2069,11 @@ function deliverCoffeeToCustomer() {
 
   let html = `
     <div class="payment-row"><span>${MENU[state.orderKey].name} Taban Fiyat</span><strong>₺${basePrice}</strong></div>
-    <div class="payment-row"><span>${tierText}</span><strong>${tip >= 0 ? "+" : ""}₺${tip}</strong></div>
+    <div class="payment-row"><span>${tierText}</span><strong>${tip >= 0 ? `+₺${tip}` : `-₺${Math.abs(tip)}`}</strong></div>
   `;
   if (artBonus > 0) {
-    html += `<div class="payment-row"><span>Latte Art Bonusu</span><strong>+₺${artBonus}</strong></div>`;
+    const label = state.latteArtMeta?.tier ? ` (${state.latteArtMeta.tier})` : "";
+    html += `<div class="payment-row"><span>Latte Art Bonusu${label}</span><strong>+₺${artBonus}</strong></div>`;
   }
   html += `<div class="payment-row total"><span>Toplam Kazanç</span><strong>₺${total}</strong></div>`;
 
@@ -1999,9 +2083,9 @@ function deliverCoffeeToCustomer() {
       <div class="payment-art-preview">
         <div class="payment-art-cup"><img src="${state.latteArtDataUrl}" alt="${m.patternName} deseni"></div>
         <div class="payment-art-info">
-          <strong>Desen: ${m.patternName}</strong><br>
+          <strong>${m.patternName} (${m.tier})</strong><br>
           İzleme: %${m.coverage} • Doğruluk: %${m.accuracy}<br>
-          <span>${m.passed ? "Sonuç: +₺20 Bonus" : "Sonuç: Bonus iptal"}</span>
+          <span>${artBonus > 0 ? `Bonus: +₺${artBonus}` : (!correct && m.bonus > 0 ? "Yanlış sipariş (bonus eklenmedi)" : "Bonus yok")}</span>
         </div>
       </div>
     `;
@@ -2012,6 +2096,7 @@ function deliverCoffeeToCustomer() {
 }
 
 function collectPayment() {
+  if (!state.paymentOpen) return;
   audio.click();
   state.paymentOpen = false;
   $("payment-overlay").classList.add("hidden");
@@ -2025,8 +2110,19 @@ function collectPayment() {
 function endShift() {
   state.running = false;
   clearInterval(mainLoopId);
+  clearTimeout(customerLeaveTimer);
+  customerLeaveTimer = null;
+  cancelActiveDrags();
   clearFx();
+  hideToast();
+  state.readyCupForCustomer = null;
+  state.readyCupType = null;
+  $("customer-counter-cup").classList.add("hidden");
+  $("latte-overlay").classList.add("hidden");
+  $("payment-overlay").classList.add("hidden");
+  $("hud-order-group").classList.add("hidden");
   toggleRecipeNote(false);
+  updateHUD();
   $("end-stats").innerHTML = `
     <div class="payment-row"><span>Vardiya Süresi</span><strong>05:00</strong></div>
     <div class="payment-row"><span>Servis Edilen Müşteri</span><strong>${state.served} kişi</strong></div>
@@ -2056,7 +2152,7 @@ function endShift() {
 }
 
 /* =========================================================
-   EVRENSEL SÜRÜKLE-BIRAK (Mouse + Mobil Dokunmatik)
+   EVRENSEL SÜRÜKLE-BIRAK
    ========================================================= */
 function makeDraggable(el, targetEl, { canStart, onDrop, onClick }) {
   let dragging = false;
@@ -2066,6 +2162,7 @@ function makeDraggable(el, targetEl, { canStart, onDrop, onClick }) {
   const stage = $("game-stage");
 
   el.addEventListener("pointerdown", (e) => {
+    if (e.pointerType === "mouse" && e.button !== 0) return;
     if (canStart && !canStart()) return;
     e.preventDefault();
     dragging = true;
@@ -2090,30 +2187,31 @@ function makeDraggable(el, targetEl, { canStart, onDrop, onClick }) {
       el.style.top = `${origTop + dy}px`;
       el.style.bottom = "auto";
 
-      const hit = isOverlapping(el, targetEl);
-      targetEl.classList.toggle("drop-hover", hit);
+      targetEl.classList.toggle("drop-hover", isOverlapping(el, targetEl));
     };
 
-    const onUp = () => {
+    const cleanup = () => {
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", onUp);
       window.removeEventListener("pointercancel", onUp);
-
-      const hit = moved && isOverlapping(el, targetEl);
       el.classList.remove("dragging");
       targetEl.classList.remove("drop-hover");
       el.style.left = "";
       el.style.top = "";
       el.style.bottom = "";
-
-      if (hit && onDrop) {
-        onDrop();
-      } else if (!moved && onClick) {
-        onClick();
-      }
       dragging = false;
+      activeDragCleanups.delete(cleanup);
     };
 
+    const onUp = () => {
+      if (!dragging) return;
+      const hit = moved && isOverlapping(el, targetEl);
+      cleanup();
+      if (hit && onDrop) onDrop();
+      else if (!moved && onClick) onClick();
+    };
+
+    activeDragCleanups.add(cleanup);
     window.addEventListener("pointermove", onMove);
     window.addEventListener("pointerup", onUp);
     window.addEventListener("pointercancel", onUp);
@@ -2149,9 +2247,13 @@ $("btn-close-recipe").addEventListener("click", () => {
 $("btn-collect-payment").addEventListener("click", collectPayment);
 
 $("btn-music").addEventListener("click", () => {
+  if (!audio.musicOn && audio.volume === 0) {
+    audio.setVolume(0.65);
+  }
   const on = audio.toggle();
   $("btn-music").textContent = on ? "🎵" : "🔇";
-  showToast(on ? "Müzik açıldı" : "Müzik kapatıldı", 1200);
+  const slider = $("volume-slider");
+  if (slider) slider.value = on ? String(Math.round(audio.volume * 100)) : "0";
 });
 
 $("grinder-zone").addEventListener("click", handleGrinderClick);
@@ -2161,7 +2263,7 @@ $("portafilter-zone").addEventListener("click", () => {
   else if (state.portafilter === "ogutulmus") handleTemperClick();
   else if (state.portafilter === "kullanilmis") {
     audio.warn();
-    showToast("Önce tamp tezgâhındaki çekmeceye dokunup boşalt!");
+    showToast("Önce posayı çekmeceye boşalt!");
   } else handleCimbaliClick();
 });
 $("temper-zone").addEventListener("click", handleTemperClick);
@@ -2201,7 +2303,7 @@ $("pitcher-zone").addEventListener("click", () => {
 makeDraggable($("customer-counter-cup"), $("customer-drop-zone"), {
   canStart: () => Boolean(state.readyCupForCustomer && !state.paymentOpen),
   onDrop: deliverCoffeeToCustomer,
-  onClick: () => showToast("Kahveyi müşteriye doğru sürükle!")
+  onClick: () => showToast("Kahveyi müşteriye uzat!")
 });
 
 makeDraggable($("active-cup-zone"), $("serving-zone"), {
@@ -2215,3 +2317,15 @@ makeDraggable($("coffee-bag-zone"), $("grinder-zone"), {
   onDrop: refillBeans,
   onClick: refillBeans
 });
+
+$("coffee-bag-zone").addEventListener("click", () => {
+  if (isBusy()) return;
+  if (state.grinderBroken) {
+    audio.warn();
+    showToast("Önce öğütücüyü tamir et!");
+    return;
+  }
+  if (state.beansLeft > 0) refillBeans();
+});
+
+ensureVolumeSlider();
