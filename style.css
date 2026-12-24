@@ -1568,3 +1568,18 @@ button {
   0%   { transform: translate(-50%, -50%) scale(0.3); opacity: 1; }
   100% { transform: translate(-50%, -50%) scale(1.5); opacity: 0; }
 }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+  #customer-img,
+  .barista-sprite,
+  .grinder-zone.grinding,
+  .cimbali-zone.working,
+  .pitcher-zone.steaming {
+    animation: none !important;
+  }
+}
