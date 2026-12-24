@@ -1,38 +1,42 @@
 /* =========================================================
-   AURA CAFE — Oyun Motoru (Sade Arayüz & Düzeltilmiş Latte Art)
+   AURA CAFE — Oyun Motoru (Açık Çekmece + Ayrı Müzik/Efekt)
    ========================================================= */
 
 const SHIFT_DURATION = 300; // 5 dakika
 const PATIENCE_DURATION = 65;
 const REPAIR_CLICKS_REQUIRED = 3;
 const REPAIR_COST = 10;
+const BREAKDOWN_CHANCE = 0.2; // Arıza ihtimali (%20, rastgele)
+
+const TAMP_STATION_CLOSED_IMG = "img/temp-istasyonu.webp";
+const TAMP_STATION_OPEN_IMG = "img/temp-istasyonu-acik.webp";
 
 const MENU = {
   espresso: {
     key: "espresso",
     name: "Espresso",
     price: 80,
-    bos: "img/espresso-bos.png",
-    espresso: "img/espresso.png",
-    hazir: "img/espresso.png",
+    bos: "img/espresso-bos.webp",
+    espresso: "img/espresso.webp",
+    hazir: "img/espresso.webp",
     recipe: "Espresso fincanı → Öğüt → Temple → Cimbali'den çek → Çekmeceye boşalt → Servis alanı."
   },
   americano: {
     key: "americano",
     name: "Americano",
     price: 95,
-    bos: "img/americano-bos.png",
-    espresso: "img/americano-espresso.png",
-    hazir: "img/americano-hazir.png",
+    bos: "img/americano-bos.webp",
+    espresso: "img/americano-espresso.webp",
+    hazir: "img/americano-hazir.webp",
     recipe: "Americano kupası → Öğüt → Temple → Espresso çek → Çekmeceye boşalt → Sıcak su ekle → Servis alanı."
   },
   latte: {
     key: "latte",
     name: "Latte",
     price: 115,
-    bos: "img/latte-bos.png",
-    espresso: "img/latte-espresso.png",
-    hazir: "img/latte-hazir.png",
+    bos: "img/latte-bos.webp",
+    espresso: "img/latte-espresso.webp",
+    hazir: "img/latte-hazir.webp",
     recipe: "Latte fincanı → Öğüt → Temple → Espresso çek → Çekmeceye boşalt → Süt → Cimbali'de ısıt → Latte Art → Servis alanı."
   }
 };
@@ -41,7 +45,7 @@ const CUSTOMERS = [
   {
     id: "ogrenci",
     name: "Öğrenci",
-    img: "img/musteri-ogrenci.png",
+    img: "img/musteri-ogrenci.webp",
     orders: {
       espresso: "Sınav haftası başladı... Bana sert bir Espresso verir misin?",
       americano: "Ders çalışacağım, uzunca içebileceğim bir Americano lütfen!",
@@ -54,7 +58,7 @@ const CUSTOMERS = [
   {
     id: "ofis",
     name: "Ofis Çalışanı",
-    img: "img/musteri-ofis.png",
+    img: "img/musteri-ofis.webp",
     orders: {
       espresso: "Toplantıya 5 dakika var, acil tek shot Espresso alabilir miyim?",
       americano: "E-postalar birikti... Sade bir Americano rica edeyim.",
@@ -67,7 +71,7 @@ const CUSTOMERS = [
   {
     id: "gurme",
     name: "Kahve Gurmesi",
-    img: "img/musteri-gurme.png",
+    img: "img/musteri-gurme.webp",
     orders: {
       espresso: "Bakalım çekirdeklerin hakkını verebiliyor musunuz: Bir Espresso.",
       americano: "Dengeli, acılaşmamış temiz bir Americano rica ediyorum.",
@@ -80,16 +84,39 @@ const CUSTOMERS = [
 ];
 
 /* =========================================================
-   WEB AUDIO: DENGELİ SES + MASTER VOLUME
+   WEB AUDIO: AYRI MÜZİK & EFEKT KANALLARI + LO-FI MOTOR
    ========================================================= */
 class CafeAudio {
   constructor() {
     this.ctx = null;
-    this.masterGain = null;
+    this.musicGain = null;
+    this.sfxGain = null;
+    this.noiseBuffer = null;
+    this.vinylBuffer = null;
+
     this.musicOn = true;
-    this.volume = 0.65;
-    this.timer = null;
-    this.step = 0;
+    this.sfxOn = true;
+    this.musicVolume = 0.65;
+    this.sfxVolume = 0.75;
+
+    this.schedulerTimer = null;
+    this.ambientSource = null;
+    this.nextNoteTime = 0;
+    this.subStep = 0; // 0..7 (sekizlik nota / ölçü)
+    this.barIndex = 0; // 0..7 (8 ölçülük döngü)
+    this.loopCount = 0;
+
+    // 76 BPM yumuşak lo-fi kafe progresyonu (Fmaj7 - Em7 - Dm7 - Cmaj7 - Am7 - Dm7 - Fmaj7 - G7)
+    this.progression = [
+      { chords: [174.61, 220.00, 261.63, 329.63], bass: [87.31, 130.81], mel: [440.00, 523.25, 659.25, 392.00] },
+      { chords: [164.81, 196.00, 246.94, 293.66], bass: [82.41, 123.47], mel: [392.00, 493.88, 587.33, 440.00] },
+      { chords: [146.83, 174.61, 220.00, 261.63], bass: [73.42, 110.00], mel: [349.23, 440.00, 523.25, 659.25] },
+      { chords: [130.81, 164.81, 196.00, 246.94], bass: [65.41, 98.00],  mel: [329.63, 392.00, 493.88, 587.33] },
+      { chords: [164.81, 196.00, 220.00, 261.63], bass: [110.00, 82.41], mel: [523.25, 440.00, 392.00, 329.63] },
+      { chords: [146.83, 174.61, 220.00, 261.63], bass: [73.42, 110.00], mel: [440.00, 392.00, 349.23, 523.25] },
+      { chords: [174.61, 220.00, 261.63, 329.63], bass: [87.31, 110.00], mel: [659.25, 523.25, 440.00, 392.00] },
+      { chords: [146.83, 174.61, 220.00, 261.63], bass: [98.00, 73.42],  mel: [587.33, 493.88, 392.00, 440.00] }
+    ];
   }
 
   init() {
@@ -97,9 +124,29 @@ class CafeAudio {
       const AC = window.AudioContext || window.webkitAudioContext;
       if (AC) {
         this.ctx = new AC();
-        this.masterGain = this.ctx.createGain();
-        this.masterGain.gain.value = this.musicOn ? this.volume : 0;
-        this.masterGain.connect(this.ctx.destination);
+
+        this.musicGain = this.ctx.createGain();
+        this.musicGain.gain.value = this.musicOn ? this.musicVolume : 0;
+        this.musicGain.connect(this.ctx.destination);
+
+        this.sfxGain = this.ctx.createGain();
+        this.sfxGain.gain.value = this.sfxOn ? this.sfxVolume : 0;
+        this.sfxGain.connect(this.ctx.destination);
+
+        // Tek seferlik beyaz gürültü ve hafif plak çıtırtısı buffer'ları
+        const len = Math.floor(this.ctx.sampleRate * 2);
+        this.noiseBuffer = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+        const nd = this.noiseBuffer.getChannelData(0);
+        for (let i = 0; i < len; i++) nd[i] = Math.random() * 2 - 1;
+
+        const vLen = Math.floor(this.ctx.sampleRate * 4);
+        this.vinylBuffer = this.ctx.createBuffer(1, vLen, this.ctx.sampleRate);
+        const vd = this.vinylBuffer.getChannelData(0);
+        for (let i = 0; i < vLen; i++) {
+          const base = (Math.random() * 2 - 1) * 0.04;
+          const pop = Math.random() < 0.00055 ? (Math.random() * 2 - 1) * 0.55 : 0;
+          vd[i] = base + pop;
+        }
       }
     }
     if (this.ctx && this.ctx.state === "suspended") {
@@ -107,147 +154,560 @@ class CafeAudio {
     }
   }
 
-  setVolume(val01) {
-    this.volume = Math.max(0, Math.min(1, val01));
-    if (this.masterGain && this.ctx) {
-      this.masterGain.gain.setTargetAtTime(this.musicOn ? this.volume : 0, this.ctx.currentTime, 0.02);
+  setMusicVolume(val01) {
+    this.musicVolume = Math.max(0, Math.min(1, val01));
+    if (this.musicGain && this.ctx) {
+      this.musicGain.gain.setTargetAtTime(this.musicOn ? this.musicVolume : 0, this.ctx.currentTime, 0.03);
     }
   }
 
-  startMusic() {
-    this.init();
-    if (!this.ctx || !this.masterGain || this.timer) return;
-    const chords = [
-      [261.63, 329.63, 392.00, 493.88],
-      [220.00, 261.63, 329.63, 392.00],
-      [293.66, 349.23, 440.00, 523.25],
-      [196.00, 246.94, 293.66, 349.23]
-    ];
-    const playChord = () => {
-      if (!this.musicOn || !this.ctx || !this.masterGain) return;
-      const now = this.ctx.currentTime;
-      const chord = chords[this.step % chords.length];
-      this.step++;
-
-      const filter = this.ctx.createBiquadFilter();
-      filter.type = "lowpass";
-      filter.frequency.value = 760;
-
-      const gain = this.ctx.createGain();
-      gain.gain.setValueAtTime(0.0001, now);
-      gain.gain.linearRampToValueAtTime(0.048, now + 0.35);
-      gain.gain.exponentialRampToValueAtTime(0.0008, now + 2.45);
-
-      filter.connect(gain);
-      gain.connect(this.masterGain);
-
-      chord.forEach((freq, i) => {
-        const osc = this.ctx.createOscillator();
-        osc.type = i === 0 ? "triangle" : "sine";
-        osc.frequency.setValueAtTime(i === 0 ? freq / 2 : freq, now);
-        osc.connect(filter);
-        osc.start(now + i * 0.04);
-        osc.stop(now + 2.5);
-      });
-    };
-
-    playChord();
-    this.timer = setInterval(playChord, 2600);
+  setSfxVolume(val01) {
+    this.sfxVolume = Math.max(0, Math.min(1, val01));
+    if (this.sfxGain && this.ctx) {
+      this.sfxGain.gain.setTargetAtTime(this.sfxOn ? this.sfxVolume : 0, this.ctx.currentTime, 0.02);
+    }
   }
 
-  toggle() {
+  toggleMusic() {
+    this.init();
     this.musicOn = !this.musicOn;
-    if (this.masterGain && this.ctx) {
-      this.masterGain.gain.setTargetAtTime(this.musicOn ? this.volume : 0, this.ctx.currentTime, 0.02);
+    if (this.musicGain && this.ctx) {
+      this.musicGain.gain.setTargetAtTime(this.musicOn ? this.musicVolume : 0, this.ctx.currentTime, 0.03);
     }
     if (this.musicOn) this.startMusic();
+    else this.stopMusic();
     return this.musicOn;
   }
 
-  tone(freq, dur = 0.14, type = "sine", vol = 0.06, endFreq = null) {
-    if (!this.musicOn || !this.ctx || !this.masterGain) return;
-    const now = this.ctx.currentTime;
+  toggleSfx() {
+    this.init();
+    this.sfxOn = !this.sfxOn;
+    if (this.sfxGain && this.ctx) {
+      this.sfxGain.gain.setTargetAtTime(this.sfxOn ? this.sfxVolume : 0, this.ctx.currentTime, 0.02);
+    }
+    return this.sfxOn;
+  }
+
+  /* ---------------- LO-FI KAFE MÜZİĞİ ---------------- */
+  startMusic() {
+    this.init();
+    if (!this.musicOn || !this.ctx || !this.musicGain || this.schedulerTimer) return;
+
+    this.startVinylBed();
+    this.nextNoteTime = this.ctx.currentTime + 0.06;
+
+    const lookAhead = 0.18;
+    const eighthDur = 60 / 76 / 2; // ~0.3947 s (76 BPM)
+
+    this.schedulerTimer = setInterval(() => {
+      if (!this.musicOn || !this.ctx || !this.musicGain) return;
+      if (this.nextNoteTime < this.ctx.currentTime - 0.35) {
+        this.nextNoteTime = this.ctx.currentTime + 0.06;
+      }
+      while (this.nextNoteTime < this.ctx.currentTime + lookAhead) {
+        const swing = this.subStep % 2 === 1 ? 0.036 : 0;
+        this.scheduleMusicStep(this.nextNoteTime + swing, this.barIndex, this.subStep, this.loopCount);
+        this.nextNoteTime += eighthDur;
+        this.subStep++;
+        if (this.subStep >= 8) {
+          this.subStep = 0;
+          this.barIndex = (this.barIndex + 1) % this.progression.length;
+          if (this.barIndex === 0) this.loopCount++;
+        }
+      }
+    }, 50);
+  }
+
+  stopMusic() {
+    if (this.schedulerTimer) {
+      clearInterval(this.schedulerTimer);
+      this.schedulerTimer = null;
+    }
+    if (this.ambientSource) {
+      const oldSrc = this.ambientSource;
+      this.ambientSource = null;
+      try {
+        oldSrc.stop(this.ctx ? this.ctx.currentTime + 0.06 : 0);
+      } catch {
+        // Zaten durmuş
+      }
+    }
+  }
+
+  startVinylBed() {
+    if (!this.ctx || !this.musicGain || !this.vinylBuffer || this.ambientSource) return;
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.vinylBuffer;
+    src.loop = true;
+
+    const lp = this.ctx.createBiquadFilter();
+    lp.type = "lowpass";
+    lp.frequency.value = 1150;
+
+    const g = this.ctx.createGain();
+    g.gain.value = 0.085;
+
+    src.connect(lp);
+    lp.connect(g);
+    g.connect(this.musicGain);
+    src.start();
+    this.ambientSource = src;
+  }
+
+  scheduleMusicStep(t, barIdx, sub, loop) {
+    const bar = this.progression[barIdx];
+
+    // Elektrik piyano / Rhodes akoru (her ölçü başında yumuşak arpej dokunuşu)
+    if (sub === 0) {
+      this.playRhodesChord(bar.chords, t, 2.95, 0.044);
+    } else if (sub === 5 && barIdx % 2 === 1) {
+      this.playRhodesChord(bar.chords.slice(1), t, 0.95, 0.017);
+    }
+
+    // Yumuşak bas
+    if (sub === 0) {
+      this.playWarmBass(bar.bass[0], t, 1.45, 0.085);
+    } else if (sub === 4) {
+      this.playWarmBass(bar.bass[1], t, 0.92, 0.062);
+    } else if (sub === 7 && barIdx % 2 === 1) {
+      this.playWarmBass(bar.bass[1] * 0.94, t, 0.34, 0.036);
+    }
+
+    // Lo-fi yumuşak kick / brushed snare / hi-hat
+    if (sub === 0 || (sub === 5 && (barIdx % 2 === 0 || loop % 2 === 1))) {
+      this.playLofiKick(t, sub === 0 ? 0.075 : 0.05);
+    }
+    if (sub === 2 || sub === 6) {
+      this.playBrushSnare(t, sub === 6 ? 0.034 : 0.025);
+    }
+    if (sub % 2 === 1 || sub === 0) {
+      this.playHat(t, sub % 2 === 1 ? 0.012 : 0.008);
+    }
+
+    // Seyrek ve yumuşak üst melodi (döngüye göre hafifçe değişir)
+    const patternA = [
+      { sub: 1, note: 0 },
+      { sub: 3, note: 1 },
+      { sub: 6, note: 2 }
+    ];
+    const patternB = [
+      { sub: 2, note: 2 },
+      { sub: 4, note: 3 },
+      { sub: 7, note: 1 }
+    ];
+    const active = (loop + barIdx) % 3 === 0 ? patternB : patternA;
+    const hit = active.find((p) => p.sub === sub);
+    if (hit && barIdx % 4 !== 3) {
+      this.playMelodyNote(bar.mel[hit.note], t, 0.9, 0.022);
+    } else if (barIdx % 4 === 3 && sub === 3) {
+      this.playMelodyNote(bar.mel[0], t, 1.3, 0.02);
+    }
+  }
+
+  playRhodesChord(freqs, t, dur, vol) {
+    const lp = this.ctx.createBiquadFilter();
+    lp.type = "lowpass";
+    lp.frequency.setValueAtTime(920, t);
+    lp.frequency.exponentialRampToValueAtTime(520, t + dur);
+
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(vol, t + 0.09);
+    g.gain.exponentialRampToValueAtTime(0.0008, t + dur);
+
+    lp.connect(g);
+    g.connect(this.musicGain);
+
+    freqs.forEach((f, i) => {
+      const osc = this.ctx.createOscillator();
+      osc.type = i === 0 ? "triangle" : "sine";
+      osc.frequency.setValueAtTime(f, t);
+      osc.detune.setValueAtTime((i % 2 === 0 ? -3 : 3), t);
+      osc.connect(lp);
+      osc.start(t + i * 0.028);
+      osc.stop(t + dur + 0.06);
+
+      // Hafif Rhodes sıcaklığı için düşük 2. harmonik
+      const over = this.ctx.createOscillator();
+      const og = this.ctx.createGain();
+      over.type = "sine";
+      over.frequency.setValueAtTime(f * 2, t);
+      og.gain.value = 0.08;
+      over.connect(og);
+      og.connect(lp);
+      over.start(t + i * 0.028);
+      over.stop(t + dur * 0.55);
+    });
+  }
+
+  playWarmBass(freq, t, dur, vol) {
+    const osc = this.ctx.createOscillator();
+    osc.type = "triangle";
+    osc.frequency.setValueAtTime(freq, t);
+
+    const lp = this.ctx.createBiquadFilter();
+    lp.type = "lowpass";
+    lp.frequency.value = 240;
+
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(vol, t + 0.025);
+    g.gain.exponentialRampToValueAtTime(0.0008, t + dur);
+
+    osc.connect(lp);
+    lp.connect(g);
+    g.connect(this.musicGain);
+    osc.start(t);
+    osc.stop(t + dur + 0.04);
+  }
+
+  playMelodyNote(freq, t, dur, vol) {
+    const osc = this.ctx.createOscillator();
+    osc.type = "sine";
+    osc.frequency.setValueAtTime(freq, t);
+
+    const lp = this.ctx.createBiquadFilter();
+    lp.type = "lowpass";
+    lp.frequency.value = 1350;
+
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(vol, t + 0.03);
+    g.gain.exponentialRampToValueAtTime(0.0006, t + dur);
+
+    osc.connect(lp);
+    lp.connect(g);
+    g.connect(this.musicGain);
+    osc.start(t);
+    osc.stop(t + dur + 0.04);
+  }
+
+  playLofiKick(t, vol) {
+    const osc = this.ctx.createOscillator();
+    osc.type = "sine";
+    osc.frequency.setValueAtTime(108, t);
+    osc.frequency.exponentialRampToValueAtTime(42, t + 0.14);
+
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(vol, t);
+    g.gain.exponentialRampToValueAtTime(0.0008, t + 0.18);
+
+    osc.connect(g);
+    g.connect(this.musicGain);
+    osc.start(t);
+    osc.stop(t + 0.2);
+  }
+
+  playBrushSnare(t, vol) {
+    if (!this.noiseBuffer) return;
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+
+    const bp = this.ctx.createBiquadFilter();
+    bp.type = "bandpass";
+    bp.frequency.setValueAtTime(1600, t);
+    bp.Q.value = 0.9;
+
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(vol, t + 0.008);
+    g.gain.exponentialRampToValueAtTime(0.0006, t + 0.11);
+
+    src.connect(bp);
+    bp.connect(g);
+    g.connect(this.musicGain);
+    src.start(t, Math.random() * 1.2, 0.14);
+  }
+
+  playHat(t, vol) {
+    if (!this.noiseBuffer) return;
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+
+    const hp = this.ctx.createBiquadFilter();
+    hp.type = "highpass";
+    hp.frequency.value = 5400;
+
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(vol, t);
+    g.gain.exponentialRampToValueAtTime(0.0004, t + 0.048);
+
+    src.connect(hp);
+    hp.connect(g);
+    g.connect(this.musicGain);
+    src.start(t, Math.random() * 1.5, 0.06);
+  }
+
+  /* ---------------- SES EFEKTLERİ (BAĞIMSIZ sfxGain) ---------------- */
+  sfxReady() {
+    if (!this.sfxOn) return false;
+    this.init();
+    return Boolean(this.ctx && this.sfxGain);
+  }
+
+  tone(freq, dur = 0.14, type = "sine", vol = 0.06, endFreq = null, delay = 0, cutoff = 2200) {
+    if (!this.sfxReady()) return;
+    const start = this.ctx.currentTime + delay;
     const osc = this.ctx.createOscillator();
     const filter = this.ctx.createBiquadFilter();
     filter.type = "lowpass";
-    filter.frequency.value = 1800;
+    filter.frequency.value = cutoff;
 
     const gain = this.ctx.createGain();
     osc.type = type;
-    osc.frequency.setValueAtTime(freq, now);
-    if (endFreq) osc.frequency.exponentialRampToValueAtTime(endFreq, now + dur);
+    osc.frequency.setValueAtTime(freq, start);
+    if (endFreq) osc.frequency.exponentialRampToValueAtTime(endFreq, start + dur);
 
-    gain.gain.setValueAtTime(vol, now);
-    gain.gain.exponentialRampToValueAtTime(0.0008, now + dur);
+    gain.gain.setValueAtTime(0.0001, start);
+    gain.gain.linearRampToValueAtTime(vol, start + Math.min(0.015, dur * 0.2));
+    gain.gain.exponentialRampToValueAtTime(0.0008, start + dur);
 
     osc.connect(filter);
     filter.connect(gain);
-    gain.connect(this.masterGain);
-    osc.start(now);
-    osc.stop(now + dur + 0.02);
+    gain.connect(this.sfxGain);
+    osc.start(start);
+    osc.stop(start + dur + 0.03);
   }
 
-  click() { this.tone(480, 0.06, "triangle", 0.042, 360); }
-  grind() { this.tone(110, 1.55, "sawtooth", 0.032, 86); }
-  tamp() { this.tone(160, 0.11, "triangle", 0.09, 65); }
-  lock() {
-    this.tone(290, 0.06, "triangle", 0.075, 180);
-    setTimeout(() => this.tone(460, 0.08, "triangle", 0.065, 240), 65);
-  }
-  unlock() {
-    this.tone(410, 0.06, "triangle", 0.065, 260);
-    setTimeout(() => this.tone(245, 0.07, "triangle", 0.055, 170), 65);
-  }
-  knock() {
-    this.tone(132, 0.08, "triangle", 0.11, 55);
-    setTimeout(() => this.tone(122, 0.09, "triangle", 0.1, 50), 110);
-  }
-  brew() { this.tone(240, 0.65, "sine", 0.045, 340); }
-  water() { this.tone(420, 0.48, "sine", 0.035, 500); }
-  milk() { this.tone(360, 0.24, "sine", 0.042, 520); }
-  beans() {
-    for (let i = 0; i < 4; i++) {
-      setTimeout(() => this.tone(265 + i * 38, 0.055, "triangle", 0.045, 175), i * 105);
-    }
-  }
-  steam() {
-    if (!this.musicOn || !this.ctx || !this.masterGain) return;
-    const now = this.ctx.currentTime;
-    const dur = 1.25;
-    const bufferSize = Math.floor(this.ctx.sampleRate * dur);
-    const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
-    const data = buffer.getChannelData(0);
-    for (let i = 0; i < bufferSize; i++) data[i] = Math.random() * 2 - 1;
-
-    const noise = this.ctx.createBufferSource();
-    noise.buffer = buffer;
+  noiseBurst({ dur = 0.2, delay = 0, filterType = "bandpass", freq = 1200, endFreq = null, q = 1, vol = 0.05, attack = 0.02 }) {
+    if (!this.sfxReady() || !this.noiseBuffer) return;
+    const start = this.ctx.currentTime + delay;
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+    src.loop = dur > 1.8;
 
     const filter = this.ctx.createBiquadFilter();
-    filter.type = "bandpass";
-    filter.frequency.setValueAtTime(1650, now);
-    filter.Q.value = 0.85;
+    filter.type = filterType;
+    filter.frequency.setValueAtTime(freq, start);
+    if (endFreq) filter.frequency.exponentialRampToValueAtTime(endFreq, start + dur);
+    filter.Q.value = q;
 
     const gain = this.ctx.createGain();
-    gain.gain.setValueAtTime(0.001, now);
-    gain.gain.linearRampToValueAtTime(0.06, now + 0.14);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
+    gain.gain.setValueAtTime(0.0001, start);
+    gain.gain.linearRampToValueAtTime(vol, start + Math.min(attack, dur * 0.4));
+    gain.gain.exponentialRampToValueAtTime(0.0008, start + dur);
 
-    noise.connect(filter);
+    src.connect(filter);
     filter.connect(gain);
-    gain.connect(this.masterGain);
-    noise.start(now);
-    noise.stop(now + dur + 0.02);
+    gain.connect(this.sfxGain);
+    src.start(start, Math.random() * 0.8, dur + 0.03);
   }
+
+  click() {
+    this.tone(520, 0.05, "triangle", 0.048, 340);
+    this.noiseBurst({ dur: 0.028, freq: 1700, q: 1.5, vol: 0.024, attack: 0.004 });
+  }
+
+  cupPick() {
+    this.tone(1180, 0.085, "sine", 0.034, 1020);
+    this.tone(1760, 0.06, "sine", 0.018, 1650, 0.012);
+    this.noiseBurst({ dur: 0.03, freq: 2900, q: 2.2, vol: 0.018, attack: 0.004 });
+  }
+
+  trash() {
+    this.noiseBurst({ dur: 0.28, freq: 720, endFreq: 320, q: 0.9, vol: 0.07, attack: 0.02 });
+    this.tone(240, 0.14, "sine", 0.042, 95, 0.02, 700);
+  }
+
+  beans() {
+    const times = [0, 0.07, 0.14, 0.23, 0.31, 0.41, 0.51, 0.6];
+    times.forEach((d, i) => {
+      const f = 310 + ((i * 57) % 190);
+      this.tone(f, 0.042, "triangle", 0.044, f * 0.68, d, 1600);
+      this.noiseBurst({ dur: 0.028, delay: d, freq: 1450 + (i % 3) * 320, q: 2.4, vol: 0.036, attack: 0.004 });
+    });
+  }
+
+  grind() {
+    if (!this.sfxReady() || !this.noiseBuffer) return;
+    const now = this.ctx.currentTime;
+    const dur = 1.75;
+
+    // Motor uğultusu
+    const osc = this.ctx.createOscillator();
+    osc.type = "sawtooth";
+    osc.frequency.setValueAtTime(84, now);
+    osc.frequency.linearRampToValueAtTime(102, now + 0.18);
+    osc.frequency.linearRampToValueAtTime(92, now + 1.48);
+    osc.frequency.exponentialRampToValueAtTime(52, now + dur);
+
+    const motorLP = this.ctx.createBiquadFilter();
+    motorLP.type = "lowpass";
+    motorLP.frequency.value = 340;
+
+    const motorGain = this.ctx.createGain();
+    motorGain.gain.setValueAtTime(0.0001, now);
+    motorGain.gain.linearRampToValueAtTime(0.055, now + 0.12);
+    motorGain.gain.setValueAtTime(0.05, now + 1.45);
+    motorGain.gain.exponentialRampToValueAtTime(0.0008, now + dur);
+
+    osc.connect(motorLP);
+    motorLP.connect(motorGain);
+    motorGain.connect(this.sfxGain);
+    osc.start(now);
+    osc.stop(now + dur + 0.04);
+
+    // Çekirdek kırma / öğütme gürültüsü
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+    src.loop = true;
+
+    const bp = this.ctx.createBiquadFilter();
+    bp.type = "bandpass";
+    bp.frequency.setValueAtTime(950, now);
+    bp.Q.value = 0.9;
+
+    const lfo = this.ctx.createOscillator();
+    lfo.frequency.value = 26;
+    const lfoGain = this.ctx.createGain();
+    lfoGain.gain.value = 260;
+    lfo.connect(lfoGain);
+    lfoGain.connect(bp.frequency);
+
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.0001, now);
+    g.gain.linearRampToValueAtTime(0.085, now + 0.09);
+    g.gain.setValueAtTime(0.08, now + 1.45);
+    g.gain.exponentialRampToValueAtTime(0.0008, now + dur);
+
+    src.connect(bp);
+    bp.connect(g);
+    g.connect(this.sfxGain);
+    lfo.start(now);
+    src.start(now);
+    lfo.stop(now + dur + 0.03);
+    src.stop(now + dur + 0.03);
+  }
+
+  tamp() {
+    this.tone(158, 0.11, "triangle", 0.11, 52, 0, 500);
+    this.noiseBurst({ dur: 0.065, freq: 860, q: 1.4, vol: 0.06, attack: 0.005 });
+  }
+
+  lock() {
+    this.tone(290, 0.055, "triangle", 0.085, 165, 0, 1400);
+    this.noiseBurst({ dur: 0.035, freq: 2100, q: 2.5, vol: 0.045, attack: 0.004 });
+    this.tone(520, 0.08, "triangle", 0.075, 290, 0.065, 1800);
+    this.noiseBurst({ dur: 0.04, delay: 0.065, freq: 2600, q: 3, vol: 0.04, attack: 0.004 });
+  }
+
+  unlock() {
+    this.tone(430, 0.06, "triangle", 0.072, 240, 0, 1600);
+    this.noiseBurst({ dur: 0.035, freq: 2300, q: 2.6, vol: 0.04, attack: 0.004 });
+    this.tone(245, 0.07, "triangle", 0.06, 155, 0.065, 1200);
+  }
+
+  knock() {
+    this.tone(142, 0.09, "triangle", 0.13, 46, 0, 480);
+    this.noiseBurst({ dur: 0.09, freq: 520, q: 1.8, vol: 0.095, attack: 0.004 });
+    this.tone(128, 0.095, "triangle", 0.12, 42, 0.115, 460);
+    this.noiseBurst({ dur: 0.11, delay: 0.115, freq: 480, q: 1.6, vol: 0.085, attack: 0.004 });
+    this.noiseBurst({ dur: 0.16, delay: 0.2, freq: 920, endFreq: 380, q: 1.2, vol: 0.04, attack: 0.02 });
+  }
+
+  brew() {
+    if (!this.sfxReady()) return;
+    const now = this.ctx.currentTime;
+    const dur = 1.3;
+
+    // Cimbali pompa titreşimi
+    const osc = this.ctx.createOscillator();
+    osc.type = "triangle";
+    osc.frequency.setValueAtTime(58, now);
+    const lfo = this.ctx.createOscillator();
+    lfo.frequency.value = 18;
+    const lg = this.ctx.createGain();
+    lg.gain.value = 4;
+    lfo.connect(lg);
+    lg.connect(osc.frequency);
+
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.0001, now);
+    g.gain.linearRampToValueAtTime(0.055, now + 0.12);
+    g.gain.setValueAtTime(0.052, now + 1.08);
+    g.gain.exponentialRampToValueAtTime(0.0008, now + dur);
+
+    osc.connect(g);
+    g.connect(this.sfxGain);
+    osc.start(now);
+    lfo.start(now);
+    osc.stop(now + dur + 0.03);
+    lfo.stop(now + dur + 0.03);
+
+    // Espresso akış / basınçlı süzülme
+    this.noiseBurst({ dur: 1.28, freq: 980, endFreq: 1450, q: 0.9, vol: 0.055, attack: 0.16 });
+    this.tone(240, 0.3, "sine", 0.02, 340, 0.95, 900);
+  }
+
+  water() {
+    this.noiseBurst({ dur: 1.0, freq: 880, endFreq: 1850, q: 0.75, vol: 0.068, attack: 0.08 });
+    this.noiseBurst({ dur: 0.95, freq: 420, endFreq: 690, q: 2.1, vol: 0.025, attack: 0.1 });
+  }
+
+  milk(dur = 1.25) {
+    if (!this.sfxReady() || !this.noiseBuffer) return;
+    const now = this.ctx.currentTime;
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+    src.loop = dur > 1.8;
+
+    const bp = this.ctx.createBiquadFilter();
+    bp.type = "bandpass";
+    bp.frequency.setValueAtTime(460, now);
+    bp.frequency.exponentialRampToValueAtTime(980, now + dur);
+    bp.Q.value = 1.65;
+
+    const lfo = this.ctx.createOscillator();
+    lfo.frequency.value = 11.5;
+    const lg = this.ctx.createGain();
+    lg.gain.value = 0.02;
+
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.0001, now);
+    g.gain.linearRampToValueAtTime(0.072, now + 0.08);
+    g.gain.setValueAtTime(0.068, Math.max(now + 0.1, now + dur - 0.14));
+    g.gain.exponentialRampToValueAtTime(0.0008, now + dur);
+
+    lfo.connect(lg);
+    lg.connect(g.gain);
+    src.connect(bp);
+    bp.connect(g);
+    g.connect(this.sfxGain);
+
+    lfo.start(now);
+    src.start(now, Math.random() * 0.6, dur + 0.04);
+    lfo.stop(now + dur + 0.04);
+  }
+
+  steam() {
+    // Süt ısındıkça buharın tınısı inceden kalına iner
+    this.noiseBurst({ dur: 1.25, freq: 2450, endFreq: 1380, q: 0.85, vol: 0.095, attack: 0.12 });
+    this.noiseBurst({ dur: 1.2, freq: 620, endFreq: 390, q: 2.0, vol: 0.03, attack: 0.18 });
+  }
+
   bell() {
-    this.tone(820, 0.28, "sine", 0.048);
-    setTimeout(() => this.tone(1180, 0.34, "sine", 0.04), 85);
+    this.tone(880, 0.34, "sine", 0.048, null, 0, 2600);
+    this.tone(1760, 0.2, "sine", 0.015, null, 0, 3200);
+    this.tone(1320, 0.4, "sine", 0.042, null, 0.095, 2800);
   }
+
   cash() {
-    this.tone(620, 0.1, "triangle", 0.055);
-    setTimeout(() => this.tone(930, 0.22, "triangle", 0.055), 95);
+    this.noiseBurst({ dur: 0.045, freq: 2800, q: 2.2, vol: 0.055, attack: 0.004 });
+    this.tone(660, 0.12, "triangle", 0.058, null, 0.045, 2400);
+    this.tone(990, 0.34, "sine", 0.062, null, 0.12, 3000);
+    this.tone(1980, 0.22, "sine", 0.02, null, 0.12, 3600);
   }
-  warn() { this.tone(240, 0.18, "triangle", 0.042, 165); }
-  repair() { this.tone(390, 0.075, "triangle", 0.05, 580); }
+
+  warn() {
+    this.tone(250, 0.11, "triangle", 0.05, 195, 0, 900);
+    this.tone(195, 0.15, "triangle", 0.048, 150, 0.11, 800);
+  }
+
+  repair() {
+    this.noiseBurst({ dur: 0.03, freq: 2400, q: 3.0, vol: 0.05, attack: 0.003 });
+    this.tone(390, 0.065, "triangle", 0.055, 610, 0.015, 2200);
+    this.tone(660, 0.055, "triangle", 0.038, 790, 0.085, 2400);
+  }
 }
 
 const audio = new CafeAudio();
@@ -275,6 +735,7 @@ const state = {
   cupStage: null,
   cupAt: "counter", // counter | espresso | water
   portafilter: "bos", // bos | ogutulmus | templenmis | kullanilmis
+  knockboxOpen: false,
   pitcherFull: false,
   milkSteamed: false,
   isSteaming: false,
@@ -292,6 +753,7 @@ const state = {
   grinderRepairClicks: 0,
   cimbaliBroken: false,
   cimbaliRepairClicks: 0,
+  lastBrokenMachine: null,
 
   readyCupForCustomer: null,
   readyCupType: null,
@@ -303,6 +765,9 @@ let customerLeaveTimer = null;
 let toastTimer = null;
 let fxIntervals = [];
 const activeDragCleanups = new Set();
+
+let assetsPreloaded = false;
+const preloadedImages = [];
 
 const $ = (id) => document.getElementById(id);
 
@@ -316,33 +781,44 @@ function cancelActiveDrags() {
 }
 
 /* =========================================================
-   SES KAYDIRICISI
+   GÖRSEL ÖN YÜKLEME
    ========================================================= */
-function ensureVolumeSlider() {
-  const btn = $("btn-music");
-  if (!btn || $("volume-slider")) return;
-  const slider = document.createElement("input");
-  slider.type = "range";
-  slider.id = "volume-slider";
-  slider.className = "volume-slider";
-  slider.min = "0";
-  slider.max = "100";
-  slider.value = String(Math.round(audio.volume * 100));
-  slider.title = "Ses Seviyesi";
-  slider.setAttribute("aria-label", "Ses seviyesi");
-  slider.addEventListener("input", () => {
-    const val = Number(slider.value) / 100;
-    audio.setVolume(val);
-    if (val === 0 && audio.musicOn) {
-      audio.musicOn = false;
-      btn.textContent = "🔇";
-    } else if (val > 0 && !audio.musicOn) {
-      audio.musicOn = true;
-      btn.textContent = "🎵";
-      audio.startMusic();
-    }
+function preloadGameImages() {
+  if (assetsPreloaded) return;
+  assetsPreloaded = true;
+
+  const sources = new Set([
+    ...Object.values(MENU).flatMap((m) => [m.bos, m.espresso, m.hazir]),
+    ...CUSTOMERS.map((c) => c.img),
+    TAMP_STATION_CLOSED_IMG,
+    TAMP_STATION_OPEN_IMG,
+    // Önce hemen görülecek bar arka planı ve başlangıç ekipmanları
+    "img/tezgah-bar.webp",
+    "img/ogutucu-normal.webp",
+    "img/kahve-poseti.webp",
+    "img/temper.webp",
+    "img/portofiltre-bos.webp",
+    "img/cimbali-normal.webp",
+    "img/sut-kutusu.webp",
+    "img/pitcher-bos.webp",
+    // Ara durumlar, az çekirdek ve daha seyrek görülen arıza görselleri
+    "img/ogutucu-az-uyari.webp",
+    "img/ogutucu-ariza.webp",
+    "img/portofiltre-ogutulmus.webp",
+    "img/portofiltre-templenmis.webp",
+    "img/cimbali-normal-takili.webp",
+    "img/cimbali-ariza.webp",
+    "img/cimbali-ariza-takili.webp",
+    "img/pitcher-dolu.webp"
+  ]);
+
+  sources.forEach((src) => {
+    const img = new Image();
+    img.decoding = "async";
+    img.src = src;
+    if (img.decode) img.decode().catch(() => {});
+    preloadedImages.push(img);
   });
-  btn.insertAdjacentElement("afterend", slider);
 }
 
 /* =========================================================
@@ -549,6 +1025,29 @@ function switchScene(target) {
   syncStepGuideVisibility();
 }
 
+function syncAudioUI() {
+  const musicBtn = $("btn-music");
+  const musicSlider = $("music-volume-slider");
+  if (musicBtn) {
+    musicBtn.classList.toggle("is-muted", !audio.musicOn);
+    musicBtn.setAttribute("aria-pressed", String(audio.musicOn));
+  }
+  if (musicSlider) {
+    musicSlider.value = audio.musicOn ? String(Math.round(audio.musicVolume * 100)) : "0";
+  }
+
+  const sfxBtn = $("btn-sfx");
+  const sfxSlider = $("sfx-volume-slider");
+  if (sfxBtn) {
+    sfxBtn.textContent = audio.sfxOn ? "🔊" : "🔇";
+    sfxBtn.classList.toggle("is-muted", !audio.sfxOn);
+    sfxBtn.setAttribute("aria-pressed", String(audio.sfxOn));
+  }
+  if (sfxSlider) {
+    sfxSlider.value = audio.sfxOn ? String(Math.round(audio.sfxVolume * 100)) : "0";
+  }
+}
+
 function updateHUD() {
   $("hud-timer").textContent = formatTime(state.timeLeft);
   $("hud-cash").textContent = state.cash;
@@ -575,23 +1074,18 @@ function updateHUD() {
    MÜŞTERİ & VARDİYA AKIŞI
    ========================================================= */
 function startGame() {
-  audio.startMusic();
+  audio.init();
+  if (audio.musicOn) audio.startMusic();
   audio.click();
   ensureFxLayer();
-  ensureVolumeSlider();
+  syncAudioUI();
   hideToast();
 
   clearTimeout(customerLeaveTimer);
   customerLeaveTimer = null;
   cancelActiveDrags();
 
-  // Fincan görsellerini önceden belleğe al (eski görselin anlık görünmesini önler)
-  Object.values(MENU)
-    .flatMap((m) => [m.bos, m.espresso, m.hazir])
-    .forEach((src) => {
-      const img = new Image();
-      img.src = src;
-    });
+  preloadGameImages();
 
   Object.assign(state, {
     running: true,
@@ -606,6 +1100,8 @@ function startGame() {
     grinderRepairClicks: 0,
     cimbaliBroken: false,
     cimbaliRepairClicks: 0,
+    lastBrokenMachine: null,
+    knockboxOpen: false,
     shiftEnding: false,
     paymentOpen: false,
     readyCupForCustomer: null,
@@ -617,6 +1113,7 @@ function startGame() {
 
   $("start-overlay").classList.add("hidden");
   $("latte-overlay").classList.add("hidden");
+  $("trash-overlay").classList.add("hidden");
   $("end-overlay").classList.add("hidden");
   $("payment-overlay").classList.add("hidden");
   $("hud-bar").classList.remove("hidden");
@@ -686,13 +1183,25 @@ function spawnCustomer() {
   toggleRecipeNote(false);
 
   if (state.served >= 2 && !state.cimbaliBroken && !state.grinderBroken) {
-    const r = Math.random();
-    if (r < 0.2) {
-      state.cimbaliBroken = true;
-      state.cimbaliRepairClicks = 0;
-    } else if (r < 0.36) {
-      state.grinderBroken = true;
-      state.grinderRepairClicks = 0;
+    if (Math.random() < BREAKDOWN_CHANCE) {
+      let machineToBreak;
+      if (!state.lastBrokenMachine) {
+        machineToBreak = Math.random() < 0.5 ? "cimbali" : "grinder";
+      } else {
+        const switchToOther = Math.random() < 0.7;
+        machineToBreak = switchToOther
+          ? (state.lastBrokenMachine === "cimbali" ? "grinder" : "cimbali")
+          : state.lastBrokenMachine;
+      }
+
+      if (machineToBreak === "cimbali") {
+        state.cimbaliBroken = true;
+        state.cimbaliRepairClicks = 0;
+      } else {
+        state.grinderBroken = true;
+        state.grinderRepairClicks = 0;
+      }
+      state.lastBrokenMachine = machineToBreak;
     }
   }
 
@@ -729,6 +1238,7 @@ function resetBarStation() {
   clearFx();
 
   $("latte-overlay").classList.add("hidden");
+  $("trash-overlay").classList.add("hidden");
   isDrawingLatte = false;
   lastLattePt = null;
 
@@ -738,6 +1248,7 @@ function resetBarStation() {
   state.readyCupForCustomer = null;
   state.readyCupType = null;
   state.portafilter = "bos";
+  state.knockboxOpen = false;
   state.pitcherFull = false;
   state.milkSteamed = false;
   state.isSteaming = false;
@@ -811,27 +1322,37 @@ function renderBar() {
     (!state.cupType || state.cupStage === "bos");
 
   if (state.grinderBroken) {
-    gImg.src = "img/ogutucu-ariza.png";
+    gImg.src = "img/ogutucu-ariza.webp";
   } else if (showBeansEmptyWarning) {
-    gImg.src = "img/ogutucu-az-uyari.png";
+    gImg.src = "img/ogutucu-az-uyari.webp";
   } else {
-    gImg.src = "img/ogutucu-normal.png";
+    gImg.src = "img/ogutucu-normal.webp";
+  }
+
+  const tampWrap = $("tamp-station-wrap");
+  const tampImg = $("tamp-station-img");
+  const targetTampSrc = state.knockboxOpen ? TAMP_STATION_OPEN_IMG : TAMP_STATION_CLOSED_IMG;
+  if (tampImg && tampImg.getAttribute("src") !== targetTampSrc) {
+    tampImg.src = targetTampSrc;
+  }
+  if (tampWrap) {
+    tampWrap.classList.toggle("is-open", state.knockboxOpen);
   }
 
   const isLockedInCimbali = state.portafilter === "templenmis";
   const cImg = $("cimbali-img");
   if (state.cimbaliBroken) {
-    cImg.src = isLockedInCimbali ? "img/cimbali-ariza-takili.png" : "img/cimbali-ariza.png";
+    cImg.src = isLockedInCimbali ? "img/cimbali-ariza-takili.webp" : "img/cimbali-ariza.webp";
   } else {
-    cImg.src = isLockedInCimbali ? "img/cimbali-normal-takili.png" : "img/cimbali-normal.png";
+    cImg.src = isLockedInCimbali ? "img/cimbali-normal-takili.webp" : "img/cimbali-normal.webp";
   }
 
   const pfZone = $("portafilter-zone");
   const pfMap = {
-    bos: "img/portofiltre-bos.png",
-    ogutulmus: "img/portofiltre-ogutulmus.png",
-    templenmis: "img/portofiltre-templenmis.png",
-    kullanilmis: "img/portofiltre-templenmis.png"
+    bos: "img/portofiltre-bos.webp",
+    ogutulmus: "img/portofiltre-ogutulmus.webp",
+    templenmis: "img/portofiltre-templenmis.webp",
+    kullanilmis: "img/portofiltre-templenmis.webp"
   };
   $("portafilter-img").src = pfMap[state.portafilter];
   pfZone.classList.toggle("hidden", isLockedInCimbali);
@@ -852,7 +1373,7 @@ function renderBar() {
   $("knockbox-zone").classList.toggle("active", needsKnock);
 
   const pitcherZone = $("pitcher-zone");
-  $("pitcher-img").src = state.pitcherFull ? "img/pitcher-dolu.png" : "img/pitcher-bos.png";
+  $("pitcher-img").src = state.pitcherFull ? "img/pitcher-dolu.webp" : "img/pitcher-bos.webp";
   pitcherZone.classList.toggle("steaming", state.isSteaming);
 
   const cupZone = $("active-cup-zone");
@@ -887,6 +1408,8 @@ function renderBar() {
     guide.textContent = `Cimbali'yi tamir et (${state.cimbaliRepairClicks}/${REPAIR_CLICKS_REQUIRED}, ${repairLabel})`;
   } else if (state.isSteaming) {
     guide.textContent = "Süt köpürtülüyor...";
+  } else if (state.knockboxOpen) {
+    guide.textContent = "Posa boşaltılıyor...";
   } else if (needsKnock) {
     guide.textContent = "Çekmeceye dokun, posayı boşalt";
   } else if (!state.cupType) {
@@ -925,11 +1448,16 @@ function renderBar() {
    ========================================================= */
 function selectCup(type) {
   if (isBusy()) return;
+  if (state.portafilter === "kullanilmis") {
+    audio.warn();
+    showToast("Önce posayı çekmeceye boşalt!");
+    return;
+  }
   if (state.cupStage && state.cupStage !== "bos") {
     showToast("Önce bu fincanı servis et veya dök!");
     return;
   }
-  audio.click();
+  audio.cupPick();
   const token = state.animToken;
 
   const shelfEl = $(`cup-shelf-${type}`);
@@ -981,6 +1509,11 @@ function refillBeans() {
   if (state.grinderBroken) {
     audio.warn();
     showToast("Önce öğütücüyü tamir et!");
+    return;
+  }
+  if (state.portafilter === "kullanilmis") {
+    audio.warn();
+    showToast("Önce posayı çekmeceye boşalt!");
     return;
   }
   if (state.beansLeft > 0) {
@@ -1065,7 +1598,7 @@ function handleGrinderClick() {
 
   setTimeout(() => {
     if (token !== state.animToken) return;
-    $("portafilter-img").src = "img/portofiltre-ogutulmus.png";
+    $("portafilter-img").src = "img/portofiltre-ogutulmus.webp";
   }, 950);
 
   setTimeout(() => {
@@ -1124,7 +1657,7 @@ function handleTemperClick() {
 
 function attachPortafilterToCimbali(token) {
   const pfZone = $("portafilter-zone");
-  $("portafilter-img").src = "img/portofiltre-templenmis.png";
+  $("portafilter-img").src = "img/portofiltre-templenmis.webp";
   void pfZone.offsetWidth;
 
   pfZone.classList.remove("at-tamp", "at-grinder");
@@ -1163,8 +1696,8 @@ function detachPortafilterToTamp(token, onDone) {
   const pfZone = $("portafilter-zone");
   const cImg = $("cimbali-img");
 
-  cImg.src = state.cimbaliBroken ? "img/cimbali-ariza.png" : "img/cimbali-normal.png";
-  $("portafilter-img").src = "img/portofiltre-templenmis.png";
+  cImg.src = state.cimbaliBroken ? "img/cimbali-ariza.webp" : "img/cimbali-normal.webp";
+  $("portafilter-img").src = "img/portofiltre-templenmis.webp";
   pfZone.classList.remove("hidden", "at-tamp", "at-grinder");
   pfZone.classList.add("at-cimbali", "used", "unlocking");
   audio.unlock();
@@ -1189,32 +1722,46 @@ function handleKnockboxClick() {
 
   const token = state.animToken;
   state.isAnimating = true;
+  state.knockboxOpen = true;
+  renderBar();
 
   const pfZone = $("portafilter-zone");
-  pfZone.classList.remove("knocking");
-  void pfZone.offsetWidth;
-  pfZone.classList.add("knocking");
+
+  // Çekmece açıldıktan hemen sonra portafiltre ters dönüp posayı boşaltır
+  setTimeout(() => {
+    if (token !== state.animToken) return;
+    pfZone.classList.remove("knocking");
+    void pfZone.offsetWidth;
+    pfZone.classList.add("knocking");
+  }, 180);
 
   setTimeout(() => {
     if (token !== state.animToken) return;
     audio.knock();
-    spawnTampDust(11.5, 86.5);
-    spawnGroundsBurst(11.5, 83.5);
-  }, 340);
+    spawnTampDust(10.5, 84.5);
+    spawnGroundsBurst(10.5, 82);
+  }, 520);
 
   setTimeout(() => {
     if (token !== state.animToken) return;
     audio.knock();
-    spawnTampDust(11.5, 86.5);
-  }, 590);
+    spawnTampDust(10.5, 84.5);
+    spawnGroundsBurst(10.5, 82);
+  }, 770);
 
   setTimeout(() => {
     if (token !== state.animToken) return;
     pfZone.classList.remove("knocking");
     state.portafilter = "bos";
+    renderBar();
+  }, 1060);
+
+  setTimeout(() => {
+    if (token !== state.animToken) return;
+    state.knockboxOpen = false;
     state.isAnimating = false;
     renderBar();
-  }, 880);
+  }, 1300);
 }
 
 function handleCimbaliClick() {
@@ -1385,7 +1932,7 @@ function handleMilkClick() {
   let streamEl = null;
   setTimeout(() => {
     if (token !== state.animToken) return;
-    audio.milk();
+    audio.milk(1.25);
     const layer = ensureFxLayer();
     streamEl = document.createElement("div");
     streamEl.className = "fx-milk-stream";
@@ -1400,7 +1947,7 @@ function handleMilkClick() {
     if (token !== state.animToken) return;
     state.pitcherFull = true;
     state.milkSteamed = false;
-    $("pitcher-img").src = "img/pitcher-dolu.png";
+    $("pitcher-img").src = "img/pitcher-dolu.webp";
   }, 1500);
 
   setTimeout(() => {
@@ -1487,8 +2034,56 @@ function handlePitcherClick() {
     showToast("Önce pitcher'ı Cimbali'ye getirip sütü ısıt!");
     return;
   }
-  audio.milk();
+  audio.milk(0.38);
   openLatteArtModal();
+}
+
+/* =========================================================
+   FİNCAN DÖKME ONAY PENCERESİ
+   ========================================================= */
+function openTrashModal() {
+  if (isBusy()) return;
+  if (!state.cupType) return;
+  if (state.portafilter === "kullanilmis") {
+    audio.warn();
+    showToast("Önce posayı çekmeceye boşalt!");
+    return;
+  }
+  audio.click();
+  $("trash-confirm-text").textContent = state.pitcherFull
+    ? "Hazırladığın fincan ve sürahideki süt dökülecek. Emin misin?"
+    : "Hazırladığın fincan dökülecek. Emin misin?";
+  $("trash-overlay").classList.remove("hidden");
+}
+
+function closeTrashModal() {
+  audio.click();
+  $("trash-overlay").classList.add("hidden");
+}
+
+function confirmTrashCup() {
+  $("trash-overlay").classList.add("hidden");
+  if (isBusy()) return;
+  if (state.portafilter === "kullanilmis") {
+    audio.warn();
+    showToast("Önce posayı çekmeceye boşalt!");
+    return;
+  }
+  if (!state.cupType) return;
+  audio.trash();
+  const hadMilk = state.pitcherFull;
+  state.cupType = null;
+  state.cupStage = null;
+  state.cupAt = "counter";
+  state.pitcherFull = false;
+  state.milkSteamed = false;
+  state.isSteaming = false;
+  state.latteArtBonus = 0;
+  state.latteArtDataUrl = null;
+  state.latteArtMeta = null;
+  syncCupArtOverlays();
+  showToast(hadMilk ? "Fincan ve sürahi boşaltıldı." : "Fincan boşaltıldı.");
+  renderBar();
 }
 
 /* =========================================================
@@ -2117,8 +2712,10 @@ function endShift() {
   hideToast();
   state.readyCupForCustomer = null;
   state.readyCupType = null;
+  state.knockboxOpen = false;
   $("customer-counter-cup").classList.add("hidden");
   $("latte-overlay").classList.add("hidden");
+  $("trash-overlay").classList.add("hidden");
   $("payment-overlay").classList.add("hidden");
   $("hud-order-group").classList.add("hidden");
   toggleRecipeNote(false);
@@ -2246,14 +2843,47 @@ $("btn-close-recipe").addEventListener("click", () => {
 });
 $("btn-collect-payment").addEventListener("click", collectPayment);
 
+/* Müzik Kontrolleri (Efektleri etkilemez) */
 $("btn-music").addEventListener("click", () => {
-  if (!audio.musicOn && audio.volume === 0) {
-    audio.setVolume(0.65);
+  if (!audio.musicOn && audio.musicVolume === 0) {
+    audio.setMusicVolume(0.65);
   }
-  const on = audio.toggle();
-  $("btn-music").textContent = on ? "🎵" : "🔇";
-  const slider = $("volume-slider");
-  if (slider) slider.value = on ? String(Math.round(audio.volume * 100)) : "0";
+  audio.toggleMusic();
+  syncAudioUI();
+});
+
+$("music-volume-slider").addEventListener("input", (e) => {
+  const val = Number(e.target.value) / 100;
+  audio.setMusicVolume(val);
+  if (val === 0 && audio.musicOn) {
+    audio.musicOn = false;
+    audio.stopMusic();
+  } else if (val > 0 && !audio.musicOn) {
+    audio.musicOn = true;
+    audio.startMusic();
+  }
+  syncAudioUI();
+});
+
+/* Ses Efekt Kontrolleri (Müziği etkilemez) */
+$("btn-sfx").addEventListener("click", () => {
+  if (!audio.sfxOn && audio.sfxVolume === 0) {
+    audio.setSfxVolume(0.75);
+  }
+  const on = audio.toggleSfx();
+  syncAudioUI();
+  if (on) audio.click();
+});
+
+$("sfx-volume-slider").addEventListener("input", (e) => {
+  const val = Number(e.target.value) / 100;
+  audio.setSfxVolume(val);
+  if (val === 0 && audio.sfxOn) {
+    audio.sfxOn = false;
+  } else if (val > 0 && !audio.sfxOn) {
+    audio.sfxOn = true;
+  }
+  syncAudioUI();
 });
 
 $("grinder-zone").addEventListener("click", handleGrinderClick);
@@ -2272,18 +2902,11 @@ $("cimbali-zone").addEventListener("click", handleCimbaliClick);
 $("milk-box-zone").addEventListener("click", handleMilkClick);
 $("serving-zone").addEventListener("click", moveCupToCustomerCounter);
 
-$("btn-trash-cup").addEventListener("click", () => {
-  if (isBusy()) return;
-  audio.click();
-  state.cupType = null;
-  state.cupStage = null;
-  state.cupAt = "counter";
-  state.latteArtBonus = 0;
-  state.latteArtDataUrl = null;
-  state.latteArtMeta = null;
-  syncCupArtOverlays();
-  showToast("Fincan boşaltıldı.");
-  renderBar();
+$("btn-trash-cup").addEventListener("click", openTrashModal);
+$("btn-trash-cancel").addEventListener("click", closeTrashModal);
+$("btn-trash-confirm").addEventListener("click", confirmTrashCup);
+$("trash-overlay").addEventListener("click", (e) => {
+  if (e.target === $("trash-overlay")) closeTrashModal();
 });
 
 document.querySelectorAll(".cup-hotspot").forEach((btn) => {
@@ -2313,7 +2936,7 @@ makeDraggable($("active-cup-zone"), $("serving-zone"), {
 });
 
 makeDraggable($("coffee-bag-zone"), $("grinder-zone"), {
-  canStart: () => state.beansLeft <= 0 && !state.grinderBroken && !isBusy(),
+  canStart: () => state.beansLeft <= 0 && !state.grinderBroken && state.portafilter !== "kullanilmis" && !isBusy(),
   onDrop: refillBeans,
   onClick: refillBeans
 });
@@ -2325,7 +2948,12 @@ $("coffee-bag-zone").addEventListener("click", () => {
     showToast("Önce öğütücüyü tamir et!");
     return;
   }
+  if (state.portafilter === "kullanilmis") {
+    audio.warn();
+    showToast("Önce posayı çekmeceye boşalt!");
+    return;
+  }
   if (state.beansLeft > 0) refillBeans();
 });
 
-ensureVolumeSlider();
+syncAudioUI();

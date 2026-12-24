@@ -10,7 +10,7 @@
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%232B2118'/%3E%3Ctext x='50%25' y='54%25' dominant-baseline='middle' text-anchor='middle' font-size='38'%3E%E2%98%95%3C/text%3E%3C/svg%3E">
 
   <!-- İlk açılan sahnedeki LCP arka plan görselini öncelikli yükle -->
-  <link rel="preload" as="image" href="img/tezgah-musteri.jpg" fetchpriority="high">
+  <link rel="preload" as="image" href="img/tezgah-musteri.webp" fetchpriority="high">
 
   <link rel="stylesheet" href="style.css">
   <script src="script.js" defer></script>
@@ -30,7 +30,20 @@
           <div id="patience-wrap" role="progressbar" aria-label="Müşteri sabrı" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100">
             <div id="patience-fill"></div>
           </div>
-          <button id="btn-music" type="button" class="hud-btn" aria-label="Müziği aç veya kapat">🎵</button>
+          <div class="hud-audio-controls">
+            <div class="audio-row">
+              <button id="btn-music" type="button" class="hud-btn" aria-label="Müziği aç veya kapat" aria-pressed="true" title="Müzik">🎵</button>
+              <div class="volume-wrap">
+                <input id="music-volume-slider" type="range" class="volume-slider" min="0" max="100" value="65" title="Müzik Seviyesi" aria-label="Müzik seviyesi">
+              </div>
+            </div>
+            <div class="audio-row">
+              <button id="btn-sfx" type="button" class="hud-btn" aria-label="Ses efektlerini aç veya kapat" aria-pressed="true" title="Efekt Sesleri">🔊</button>
+              <div class="volume-wrap">
+                <input id="sfx-volume-slider" type="range" class="volume-slider" min="0" max="100" value="75" title="Efekt Seviyesi" aria-label="Efekt ses seviyesi">
+              </div>
+            </div>
+          </div>
         </div>
       </header>
 
@@ -49,15 +62,15 @@
 
       <!-- SAHNE 1: MÜŞTERİ TEZGÂHI -->
       <section id="scene-customer" class="scene active" aria-label="Müşteri tezgâhı">
-        <img class="scene-bg" src="img/tezgah-musteri.jpg" alt="" fetchpriority="high" decoding="sync">
+        <img class="scene-bg" src="img/tezgah-musteri.webp" alt="" fetchpriority="high" decoding="sync">
 
         <div id="customer-step-guide" class="step-guide hidden">Kahveyi müşteriye uzat</div>
 
         <div id="customer-drop-zone" class="customer-drop-zone">
-          <img id="customer-img" src="img/musteri-ogrenci.png" alt="Müşteri" decoding="async">
+          <img id="customer-img" src="img/musteri-ogrenci.webp" alt="Müşteri" decoding="async">
         </div>
 
-        <img class="barista-sprite" src="img/barista.png" alt="Barista Selenay" decoding="async">
+        <img class="barista-sprite" src="img/barista.webp" alt="Barista Selenay" decoding="async">
 
         <div id="speech-bubble" class="comic-card hidden">
           <div class="bubble-header">
@@ -72,56 +85,56 @@
         </div>
 
         <div id="customer-counter-cup" class="counter-cup hidden" role="button" tabindex="0" aria-label="Hazırlanan kahveyi müşteriye uzat">
-          <img id="customer-cup-img" src="img/espresso.png" alt="Hazırlanan kahve" loading="lazy" decoding="async">
+          <img id="customer-cup-img" src="img/espresso.webp" alt="Hazırlanan kahve" loading="lazy" decoding="async">
         </div>
       </section>
 
       <!-- SAHNE 2: BAR HAZIRLIK TEZGÂHI -->
       <section id="scene-bar" class="scene" aria-label="Bar hazırlık tezgâhı">
-        <img class="scene-bg" src="img/tezgah-bar.jpg" alt="" loading="lazy" decoding="async">
+        <img class="scene-bg" src="img/tezgah-bar.webp" alt="" loading="lazy" decoding="async">
 
         <div id="step-guide" class="step-guide"></div>
         <div id="fx-layer" class="fx-layer" aria-hidden="true"></div>
 
         <!-- Sol Ekipmanlar -->
         <button id="grinder-zone" type="button" class="bar-item grinder-zone" aria-label="Kahve öğütücüsü">
-          <img id="grinder-img" src="img/ogutucu-normal.png" alt="Kahve öğütücüsü" loading="lazy" decoding="async">
+          <img id="grinder-img" src="img/ogutucu-normal.webp" alt="Kahve öğütücüsü" loading="lazy" decoding="async">
         </button>
 
         <button id="coffee-bag-zone" type="button" class="bar-item coffee-bag-zone" aria-label="Kahve çekirdeği poşeti">
-          <img src="img/kahve-poseti.png" alt="Kahve çekirdeği poşeti" loading="lazy" decoding="async">
+          <img src="img/kahve-poseti.webp" alt="Kahve çekirdeği poşeti" loading="lazy" decoding="async">
         </button>
 
-        <div class="bar-item tamp-station-img" aria-hidden="true">
-          <img src="img/temp-istasyonu.png" alt="" loading="lazy" decoding="async">
+        <div id="tamp-station-wrap" class="bar-item tamp-station-img" aria-hidden="true">
+          <img id="tamp-station-img" src="img/temp-istasyonu.webp" alt="" loading="lazy" decoding="async">
         </div>
 
         <button id="temper-zone" type="button" class="bar-item temper-zone" aria-label="Temper">
-          <img src="img/temper.png" alt="Temper" loading="lazy" decoding="async">
+          <img src="img/temper.webp" alt="Temper" loading="lazy" decoding="async">
         </button>
 
         <button id="portafilter-zone" type="button" class="bar-item portafilter-zone at-grinder" aria-label="Portafiltre">
-          <img id="portafilter-img" src="img/portofiltre-bos.png" alt="Portafiltre" loading="lazy" decoding="async">
+          <img id="portafilter-img" src="img/portofiltre-bos.webp" alt="Portafiltre" loading="lazy" decoding="async">
         </button>
 
         <button id="knockbox-zone" type="button" class="bar-item knockbox-zone" aria-label="Posa çekmecesi"></button>
 
         <!-- Orta: Cimbali + Aktif Fincan -->
         <button id="cimbali-zone" type="button" class="bar-item cimbali-zone" aria-label="Cimbali espresso makinesi">
-          <img id="cimbali-img" src="img/cimbali-normal.png" alt="Cimbali espresso makinesi" loading="lazy" decoding="async">
+          <img id="cimbali-img" src="img/cimbali-normal.webp" alt="Cimbali espresso makinesi" loading="lazy" decoding="async">
         </button>
 
         <div id="active-cup-zone" class="bar-item active-cup-zone hidden" role="button" tabindex="0" aria-label="Hazırlanan fincan">
-          <img id="active-cup-img" src="img/espresso-bos.png" alt="Aktif fincan" loading="lazy" decoding="async">
+          <img id="active-cup-img" src="img/espresso-bos.webp" alt="Aktif fincan" loading="lazy" decoding="async">
         </div>
 
         <!-- Sağ: Süt, Pitcher, Fincan Rafı ve Servis Alanı -->
         <button id="milk-box-zone" type="button" class="bar-item milk-box-zone" aria-label="Süt kutusu">
-          <img src="img/sut-kutusu.png" alt="Süt kutusu" loading="lazy" decoding="async">
+          <img src="img/sut-kutusu.webp" alt="Süt kutusu" loading="lazy" decoding="async">
         </button>
 
         <div id="pitcher-zone" class="bar-item pitcher-zone" role="button" tabindex="0" aria-label="Süt pitcher">
-          <img id="pitcher-img" src="img/pitcher-bos.png" alt="Süt sürahisi" loading="lazy" decoding="async">
+          <img id="pitcher-img" src="img/pitcher-bos.webp" alt="Süt sürahisi" loading="lazy" decoding="async">
         </div>
 
         <button id="cup-shelf-espresso" type="button" class="cup-hotspot cup-es" data-cup="espresso" aria-label="Espresso fincanı seç">
@@ -168,6 +181,18 @@
             <button id="btn-latte-undo" type="button" class="comic-btn secondary">Geri Al</button>
             <button id="btn-latte-clear" type="button" class="comic-btn secondary">Temizle</button>
             <button id="btn-latte-done" type="button" class="comic-btn primary">Tamamla</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- FİNCAN DÖKME ONAY PENCERESİ -->
+      <div id="trash-overlay" class="overlay hidden" role="alertdialog" aria-modal="true" aria-labelledby="trash-title" aria-describedby="trash-confirm-text">
+        <div class="modal-card">
+          <h2 id="trash-title">Fincanı Dök?</h2>
+          <p id="trash-confirm-text" class="subtitle">Hazırladığın fincan dökülecek. Emin misin?</p>
+          <div class="modal-actions">
+            <button id="btn-trash-cancel" type="button" class="comic-btn secondary">Vazgeç</button>
+            <button id="btn-trash-confirm" type="button" class="comic-btn danger">Evet, Dök</button>
           </div>
         </div>
       </div>
